@@ -320,6 +320,10 @@ async function init() {
   });
   reflect(s);
 
+  for (const [id, url] of [['donateLink', YTLT.LINKS.donate], ['sourceLink', YTLT.LINKS.source]]) {
+    if (/^https:\/\//.test(url || '')) { $(id).href = url; $(id).hidden = false; }
+  }
+
   chrome.commands.getAll((commands) => {
     const cmd = commands.find((c) => c.name === 'toggle-translation');
     $('shortcut').textContent = (cmd && cmd.shortcut) || 'not set';

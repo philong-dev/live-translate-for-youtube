@@ -7,4 +7,4 @@
 | espeak-ng (inside piper_phonemize.wasm/.data) | `vendor/piper/` | GPL-3.0 |
 | Piper voices (downloaded at runtime from huggingface.co/rhasspy/piper-voices) | not bundled | per voice, see each MODEL_CARD |
 
-espeak-ng is GPL-3.0: fine for personal use; publishing this extension means following the GPL.
+Because espeak-ng is GPL-3.0, this extension as a whole is released under GPL-3.0 (see LICENSE).

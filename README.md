@@ -1,8 +1,17 @@
-# YouTube Live Translate
+# Live Translate for YouTube
 
-A Chrome extension that translates YouTube captions into any language while you watch.
-It shows the original line and its translation together, or only the translation, and can
-read the translation aloud as a voice-over.
+A free, open-source Chrome extension that translates YouTube captions into any language while you
+watch. It shows the original line and its translation together, or only the translation, and can
+read the translation aloud as a voice-over, including with offline neural voices.
+
+Not affiliated with or endorsed by YouTube or Google.
+
+## Branches
+
+| Branch | Folder | What it is |
+| --- | --- | --- |
+| `main` | `youtube-live-translate` | The release build for the Chrome Web Store |
+| `experimental` | `youtube-live-translate-experimental` | Adds "different voice per person" (speaker recognition from the video's audio). Still in development |
 
 ## Install (developer mode)
 
@@ -62,6 +71,22 @@ Speech is generated on the CPU, offline, and the next line is prepared while the
 - Voice-over needs a voice for the target language. Chrome includes Google voices for many
   languages, and the popup tells you if none is installed.
 
+## Releasing to the Chrome Web Store
+
+```
+node --test test/captions.test.js test/config.test.js test/background.test.js
+node tools/package.mjs        # -> dist/live-translate-for-youtube-<version>.zip
+```
+
+Listing text, permission justifications and the privacy answers are in
+[STORE_LISTING.md](STORE_LISTING.md). The privacy policy is [PRIVACY.md](PRIVACY.md). Set the
+donation and source links in `shared/config.js` (`LINKS`); the popup shows them once they're set.
+
+## License
+
+GPL-3.0 (see [LICENSE](LICENSE)). The bundled espeak-ng phonemizer is GPL-3.0, so the whole
+extension is distributed under the GPL. Other components are listed in `vendor/LICENSES.md`.
+
 ## Tests
 
 ```
@@ -83,5 +108,4 @@ npm test          # downloads two small voices and synthesizes speech in Node
 
 `tools/piper-engine/harness.html` tests the built engine in a browser. Serve the extension
 folder over http and open that page. Delete `tools/piper-engine/node_modules` afterwards to keep
-the extension folder small. Licenses are listed in `vendor/LICENSES.md`. espeak-ng is GPL-3.0,
-which is fine for personal use.
+the extension folder small. Licenses are listed in `vendor/LICENSES.md`.

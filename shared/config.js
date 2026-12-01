@@ -57,6 +57,12 @@
     piperVoices: {}        // chosen Piper voice per language: { en: { key, model, config, speakers, speaker } }
   };
 
+  // Links shown in the popup footer (hidden while empty).
+  const LINKS = {
+    donate: '',   // e.g. https://ko-fi.com/yourname
+    source: ''    // e.g. https://github.com/yourname/live-translate-for-youtube
+  };
+
   // Speech engines spell some languages differently from Google Translate.
   const TTS_ALIASES = { iw: 'he', jw: 'jv', tl: 'fil', no: 'nb', 'mni-mtei': 'mni' };
 
@@ -106,5 +112,5 @@
     return hit ? hit[1] : (code || '');
   }
 
-  root.YTLT = { LANGUAGES, DEFAULTS, langKey, resolveLang, sameLanguage, languageName, voiceScore };
+  root.YTLT = { LANGUAGES, DEFAULTS, LINKS, langKey, resolveLang, sameLanguage, languageName, voiceScore };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

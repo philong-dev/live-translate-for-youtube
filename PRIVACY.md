@@ -1,0 +1,34 @@
+# Privacy Policy — Live Translate for YouTube
+
+_Last updated: 1 December 2026_
+
+Live Translate for YouTube is a free, open-source browser extension. It has no accounts, no analytics,
+no tracking and no advertising. The developer runs no servers and receives no data from you.
+
+## What the extension does with data
+
+| Data | Where it goes | Why |
+| --- | --- | --- |
+| **Caption text** of the YouTube video you are watching | Sent to **Google Translate** (`translate.googleapis.com`, or `clients5.google.com` as a fallback) | To translate the subtitles. Only the caption text and the chosen language are sent. Google's [Privacy Policy](https://policies.google.com/privacy) applies to those requests. |
+| **Neural voice files** (optional) | Downloaded from **Hugging Face** (`huggingface.co`), saved inside the extension on your computer | Only when you click *Download* for a voice. Speech is then generated **on your computer**, offline. |
+| **Translated text read aloud with system voices** (optional) | Your browser's speech engine (`chrome.tts`) | Some voices built into Chrome (for example "Google US English") are online voices, so the browser sends the text to Google to speak it. Voices marked "on this PC" and neural voices work offline. |
+| **Your settings** (language, text size, voice choices) | `chrome.storage.sync` | Saved by Chrome. They sync to your other computers only if you use Chrome Sync. |
+
+The extension reads YouTube pages only to find the captions and the video player. It does not collect
+your browsing history, video history, personal information, or anything you type.
+
+## What the extension never does
+
+- Sell, share or transfer your data to anyone.
+- Use your data for advertising, credit checks or anything unrelated to translating captions.
+- Send data to the developer.
+
+## Removing your data
+
+Uninstalling the extension deletes its settings and any downloaded voices. You can also delete single
+voices in the popup with the *Delete* button.
+
+## Changes and contact
+
+Changes to this policy will be published with new versions of the extension. Questions or problems:
+open an issue on the project's source page (see the extension's store listing).

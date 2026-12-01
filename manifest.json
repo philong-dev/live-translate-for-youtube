@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "YouTube Live Translate",
+  "name": "Live Translate for YouTube",
   "short_name": "Live Translate",
   "version": "1.0.0",
-  "description": "Translate YouTube captions into any language on the fly, with dual subtitles and an optional spoken voice-over.",
+  "description": "Translate YouTube captions into 130+ languages as you watch, with dual subtitles and an optional offline voice-over.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "tts", "offscreen"],
   "host_permissions": [
@@ -19,7 +19,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "YouTube Live Translate",
+    "default_title": "Live Translate for YouTube",
     "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

@@ -1,4 +1,4 @@
-/* YouTube Live Translate – content script (isolated world).
+/* Live Translate for YouTube – content script (isolated world).
 
    Two ways of getting captions:
    - "track" mode (preferred): hook.js hands us the full caption track YouTube's player
