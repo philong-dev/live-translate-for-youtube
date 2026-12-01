@@ -60,7 +60,7 @@
   // Links shown in the popup footer (hidden while empty).
   const LINKS = {
     donate: '',   // e.g. https://ko-fi.com/yourname
-    source: ''    // e.g. https://github.com/yourname/live-translate-for-youtube
+    source: 'https://github.com/philong-dev/live-translate-for-youtube'
   };
 
   // Speech engines spell some languages differently from Google Translate.

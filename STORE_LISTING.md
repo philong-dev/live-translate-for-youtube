@@ -37,11 +37,11 @@ Upload: `dist/live-translate-for-youtube-<version>.zip` (build it with `node too
 >
 > PRIVACY
 > No accounts, no tracking, no ads. Caption text is sent to Google Translate to translate it.
-> Neural voices run on your computer. Full policy: <link to PRIVACY.md>
+> Neural voices run on your computer. Full policy: https://github.com/philong-dev/live-translate-for-youtube/blob/main/PRIVACY.md
 >
 > FREE AND OPEN SOURCE
 > This extension is free and open source (GPL-3.0). If it helps you, you can support development
-> with a donation: <donation link>. Source code: <GitHub link>
+> with a donation: <donation link>. Source code: https://github.com/philong-dev/live-translate-for-youtube
 >
 > Not affiliated with or endorsed by YouTube or Google.
 
@@ -77,12 +77,12 @@ Then certify all three:
 - ☑ I do not use or transfer user data for purposes unrelated to my item's single purpose
 - ☑ I do not use or transfer user data to determine creditworthiness or for lending purposes
 
-**Privacy policy URL:** a public URL to `PRIVACY.md`, for example its GitHub page.
+**Privacy policy URL:** https://github.com/philong-dev/live-translate-for-youtube/blob/main/PRIVACY.md
 
 ## Before submitting
 
-- [ ] Set `LINKS.donate` and `LINKS.source` in `shared/config.js` (the popup shows them when set)
-- [ ] Publish the source (GPL-3.0 requires it, because espeak-ng is GPL-3.0) and use its PRIVACY.md URL
+- [ ] Set `LINKS.donate` in `shared/config.js` (source link is done)
+- [x] Source published: https://github.com/philong-dev/live-translate-for-youtube
 - [ ] Bump `version` in `manifest.json` for every new upload
 - [ ] `node --test test/*.test.js`, then `node tools/package.mjs`
 - [ ] Load `dist/` contents unpacked once and test a video, voice-over and a neural voice

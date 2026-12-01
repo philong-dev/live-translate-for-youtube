@@ -31,4 +31,4 @@ voices in the popup with the *Delete* button.
 ## Changes and contact
 
 Changes to this policy will be published with new versions of the extension. Questions or problems:
-open an issue on the project's source page (see the extension's store listing).
+open an issue at https://github.com/philong-dev/live-translate-for-youtube/issues
