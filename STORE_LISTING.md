@@ -45,13 +45,10 @@ Upload: `dist/live-translate-for-youtube-<version>.zip` (build it with `node too
 >
 > Not affiliated with or endorsed by YouTube or Google.
 
-**Screenshots** (1280×800 or 640×400, 1–5 images). Suggested:
-1. A video with dual subtitles (original + translation) in the player
-2. The popup with language, display options and voice-over settings
-3. The neural voice picker (voice list, speaker number, Download/Test)
-4. Fullscreen with translated subtitles
-
-**Small promo tile** (440×280, optional): icon + "Live Translate for YouTube" + "Dual subtitles in 130+ languages".
+**Screenshots** (1280×800): upload `store-assets/screenshot-1…4-*.png` in that order.
+**Small promo tile** (440×280): `store-assets/promo-small-440x280.png`.
+Regenerate them after UI changes with `node tools/screenshots.mjs`. They show the real popup and
+subtitle styles, with an illustrated video frame so no one else's video appears.
 
 ## Privacy practices tab
 

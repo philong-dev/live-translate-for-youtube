@@ -1,0 +1,76 @@
+/* Shared look for the store screenshots (1280x800) and promo tile. */
+:root {
+  --ink: #f4f3ff;
+  --muted: #c9c4f5;
+  --accent: #fde047;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  width: 1280px;
+  height: 800px;
+  overflow: hidden;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(900px 600px at 85% 10%, rgba(167, 139, 250, 0.45), transparent 60%),
+    radial-gradient(700px 500px at 10% 100%, rgba(99, 102, 241, 0.55), transparent 60%),
+    linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #4c1d95 100%);
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  padding: 0 50px;
+}
+
+.copy { flex: 0 0 300px; }
+.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; font-weight: 600; font-size: 20px; color: var(--muted); }
+.brand img { width: 40px; height: 40px; }
+h1 { margin: 0 0 18px; font-size: 44px; line-height: 1.1; font-weight: 750; letter-spacing: -0.5px; }
+h1 em { font-style: normal; color: var(--accent); }
+.copy p { margin: 0 0 22px; font-size: 19px; line-height: 1.5; color: var(--muted); }
+.copy ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; font-size: 17px; }
+.copy li { display: flex; gap: 10px; align-items: baseline; }
+.copy li::before { content: "✓"; color: var(--accent); font-weight: 700; }
+
+/* ---- generic video player (no YouTube branding) ---- */
+.player {
+  position: relative;
+  isolation: isolate; /* keep the subtitles inside the player's layer */
+  width: 800px;
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: #000;
+}
+.player.small { width: 560px; }
+.player .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+.player .controls {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 52px; padding: 0 18px;
+  display: flex; align-items: center; gap: 16px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
+  font-size: 14px; color: #eee;
+}
+.player .bar { position: absolute; left: 18px; right: 18px; bottom: 46px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.3); }
+.player .bar i { position: absolute; inset: 0 62% 0 0; border-radius: 2px; background: #a78bfa; }
+.player .play { width: 0; height: 0; border-left: 14px solid #fff; border-top: 9px solid transparent; border-bottom: 9px solid transparent; }
+.player .cc { margin-left: auto; padding: 1px 6px; border: 2px solid #fff; border-radius: 4px; font-weight: 700; font-size: 12px; }
+.player .cc::after { content: ""; display: block; height: 3px; margin: 1px -2px -4px; background: #a78bfa; border-radius: 2px; }
+
+/* The extension's real overlay styles are loaded from content/overlay.css; place it like in the player. */
+.player .ytlt-overlay { --ytlt-font: 27px; --ytlt-bottom: 15%; }
+.player.small .ytlt-overlay { --ytlt-font: 21px; padding-right: 70px; }
+
+/* ---- popup next to the player (overlapping only its right edge) ---- */
+.stage { position: relative; flex: 0 0 840px; height: 100%; }
+.stage .player { position: absolute; left: 0; top: 50%; transform: translateY(-50%); }
+.popup {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 2;
+  width: 340px; height: 660px; border: 0; border-radius: 12px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  background: #1b1b21;
+}
+.popup.tall { height: 740px; }
+
+.langs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; max-width: 330px; }
+.langs span { padding: 5px 11px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); font-size: 14px; color: var(--ink); }

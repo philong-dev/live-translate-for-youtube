@@ -74,9 +74,13 @@ Speech is generated on the CPU, offline, and the next line is prepared while the
 ## Releasing to the Chrome Web Store
 
 ```
-node --test test/captions.test.js test/config.test.js test/background.test.js
-node tools/package.mjs        # -> dist/live-translate-for-youtube-<version>.zip
+node tools/release.mjs patch          # tests -> version 1.0.1 -> zip -> git commit + tag v1.0.1
+node tools/release.mjs minor --push   # same, 1.1.0, and push main + tag to GitHub
+node tools/release.mjs --dry-run      # only run the checks and build the zip
+node tools/screenshots.mjs            # regenerate store images in store-assets/
 ```
+
+The zip lands in `dist/`. Upload it in the Chrome Web Store dashboard.
 
 Listing text, permission justifications and the privacy answers are in
 [STORE_LISTING.md](STORE_LISTING.md). The privacy policy is [PRIVACY.md](PRIVACY.md). Set the

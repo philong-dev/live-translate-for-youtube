@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <!-- Illustrated "video frame": a presenter on a stage at sunset. Original artwork for the screenshots. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e3a8a"/>
+      <stop offset="0.45" stop-color="#7c3aed"/>
+      <stop offset="0.75" stop-color="#f472b6"/>
+      <stop offset="1" stop-color="#fdba74"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff7ed"/>
+      <stop offset="0.6" stop-color="#fde68a"/>
+      <stop offset="1" stop-color="#fde68a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="stage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b0764"/>
+      <stop offset="1" stop-color="#0f0a1e"/>
+    </linearGradient>
+    <radialGradient id="spot" cx="0.5" cy="0" r="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <circle cx="1180" cy="430" r="230" fill="url(#sun)"/>
+  <path d="M0 560 L180 430 L330 520 L520 360 L720 520 L900 400 L1080 540 L1260 420 L1440 520 L1600 450 L1600 900 L0 900Z" fill="#4c1d95" opacity="0.75"/>
+  <path d="M0 640 L220 540 L420 610 L640 500 L860 620 L1080 540 L1300 640 L1600 560 L1600 900 L0 900Z" fill="#2e1065" opacity="0.9"/>
+  <rect y="690" width="1600" height="210" fill="url(#stage)"/>
+  <ellipse cx="560" cy="700" rx="330" ry="40" fill="url(#spot)"/>
+  <!-- presenter silhouette -->
+  <g fill="#0b0618">
+    <circle cx="560" cy="420" r="62"/>
+    <path d="M470 520 Q560 470 650 520 L690 700 L430 700Z"/>
+    <path d="M640 540 Q720 560 760 500 L772 510 Q735 590 650 590Z"/>
+  </g>
+  <!-- lectern -->
+  <path d="M420 600 L700 600 L680 700 L440 700Z" fill="#1e1036"/>
+  <rect x="410" y="588" width="300" height="16" rx="4" fill="#2a1650"/>
+</svg>
