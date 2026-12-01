@@ -247,53 +247,6 @@ function reflect(s) {
   $('voiceOpts').hidden = !s.voice;
   $('systemBox').hidden = s.voiceEngine === 'piper';
   $('piperBox').hidden = s.voiceEngine !== 'piper';
-  $('peopleBox').hidden = !s.multiVoice;
-  settingsRef = s;
-}
-
-// ---- People detected in the current video ------------------------------------------
-let settingsRef = null;
-let peopleShown = '';
-let activeTabId = null;
-
-function renderPeople(st) {
-  const s = settingsRef;
-  if (!s || !s.multiVoice) return;
-  const chosen = chosenPiper(s);
-  const list = (st && st.people) || [];
-  let note;
-  if (!st || !st.multiVoice) note = 'Starts when voice-over is reading a video with captions.';
-  else if (st.peopleError) note = `Can’t listen to this video: ${st.peopleError}`;
-  else if (!list.length) note = 'Listening… people appear here as they speak.';
-  else note = `${list.length} ${list.length === 1 ? 'person' : 'people'} so far. 🎲 gives someone a different voice.`;
-  if (s.voiceEngine === 'piper' && chosen && !(chosen.speakers > 1)) {
-    note += ' Tip: choose a neural voice with many speakers (e.g. Libritts_r) so each person sounds different.';
-  }
-  const key = note + JSON.stringify(list);
-  if (key === peopleShown) return;
-  peopleShown = key;
-  $('peopleNote').textContent = note;
-  const ul = $('peopleList');
-  ul.textContent = '';
-  for (const p of list) {
-    const li = document.createElement('li');
-    const who = document.createElement('span');
-    who.className = 'who';
-    who.textContent = `Person ${p.id + 1} · ${p.pitch} voice`;
-    const small = document.createElement('small');
-    small.textContent = `${p.lines} ${p.lines === 1 ? 'line' : 'lines'} · reads as ${p.voice}`;
-    who.appendChild(small);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = '🎲 Other voice';
-    btn.addEventListener('click', async () => {
-      if (activeTabId == null) return;
-      const next = await chrome.tabs.sendMessage(activeTabId, { type: 'ytlt:reroll', id: p.id }).catch(() => null);
-      if (next) renderPeople(next);
-    });
-    li.append(who, btn);
-    ul.appendChild(li);
-  }
 }
 
 async function init() {
@@ -349,7 +302,7 @@ async function init() {
   $('piperRemove').addEventListener('click', () => removePiper(s));
   $('piperTest').addEventListener('click', () => testPiper(s));
   initPiper(s);
-  for (const key of ['enabled', 'autoCC', 'voice', 'multiVoice']) {
+  for (const key of ['enabled', 'autoCC', 'voice']) {
     $(key).checked = s[key];
     $(key).addEventListener('change', () => {
       s[key] = $(key).checked;
@@ -409,14 +362,12 @@ async function refreshStatus() {
   let st = null;
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    activeTabId = tab ? tab.id : null;
     if (tab) st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' });
   } catch {
     st = null; // not a YouTube tab, or the content script isn't loaded there
   }
   const [tone, text] = describe(st);
   setStatus(tone, text);
-  renderPeople(st);
 }
 
 init();

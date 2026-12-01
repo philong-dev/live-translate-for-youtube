@@ -37,20 +37,6 @@ Popup settings:
 
 Speech is generated on the CPU, offline, and the next line is prepared while the current one plays. A neural voice that isn't downloaded yet falls back to the system voice.
 
-### Different voice per person
-
-Turn on **Different voice per person** under Voice-over.
-
-- **Listening:** the extension listens to the video's own sound (`video.captureStream`), locally, with nothing uploaded. At the start of each caption line it takes about 1.2 s of audio and turns it into a voiceprint with a small speaker-recognition model (3D-Speaker CAM++). The model is a one-time 28 MB download and takes about 50 ms per clip on the CPU.
-- **Who is speaking:** voiceprints that match, plus similar pitch, are treated as the same person. After each line, its full audio sharpens that person's voiceprint.
-- **Choosing voices:** each person gets their own voice. With a multi-speaker neural voice (for example *Libritts_r*, 904 speakers), the extension picks the speaker whose pitch is closest to the person's, so deep voices get deep voices. With system voices it rotates through the installed voices.
-- **The popup** lists the people found so far ("Person 2 · deep voice · 14 lines"). 🎲 **Other voice** gives someone a different voice.
-
-How well it works:
-- About 1.2 s of listening happens before each new line is spoken, and the speech speeds up to catch up.
-- In tests, 2–4 clearly different voices were told apart reliably. Music, crowds, and people talking over each other confuse it.
-- Recognised people are remembered while the video is open, so rewinding re-uses the right voices.
-
 ## How it works
 
 - `content/hook.js` runs in the page and reads the caption file that YouTube's own player
@@ -79,7 +65,7 @@ How well it works:
 ## Tests
 
 ```
-node --test test/captions.test.js test/config.test.js test/background.test.js test/speakers.test.js
+node --test test/captions.test.js test/config.test.js test/background.test.js
 ```
 
 `background.test.js` makes real requests to Google Translate.
@@ -93,7 +79,6 @@ cd tools/piper-engine
 npm install
 npm run build     # writes offscreen/piper-worker.js and vendor/
 npm test          # downloads two small voices and synthesizes speech in Node
-npm run test:speakers   # speaker voiceprints: synthetic conversation + real two-person recordings
 ```
 
 `tools/piper-engine/harness.html` tests the built engine in a browser. Serve the extension

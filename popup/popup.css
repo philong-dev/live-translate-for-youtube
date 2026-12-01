@@ -176,17 +176,6 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .hint { margin: 0; color: var(--muted); font-size: 12px; }
 progress { width: 100%; height: 6px; accent-color: var(--accent); }
 progress[hidden] { display: none; }
-
-.people { display: flex; flex-direction: column; gap: 6px; }
-.people[hidden] { display: none; }
-.people ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.people li {
-  display: flex; align-items: center; gap: 8px;
-  padding: 5px 6px 5px 10px; border-radius: 7px; background: var(--surface);
-}
-.people li .who { flex: 1; min-width: 0; }
-.people li .who small { display: block; color: var(--muted); font-size: 11.5px; }
-.people li button { padding: 3px 8px; font-size: 12px; }
 #voiceOpts[hidden] { display: none; }
 
 footer {

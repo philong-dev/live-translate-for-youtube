@@ -93,26 +93,6 @@ async function pump() {
   }
 }
 
-/** Background job: how high/deep do these speakers of a voice sound? -> [{ sid, f0 }] */
-function profileVoice(voice, sids) {
-  const text = 'Hello, how are you doing today? One, two, three.';
-  return Promise.all(sids.map((sid) => new Promise((resolve, reject) => {
-    jobs.push({ urgent: false, resolve, reject, run: () => call('synth', { voice, speaker: sid, speed: 1, text, pitchOnly: true }) });
-    pump();
-  }).then((r) => ({ sid, f0: r.f0 }), () => ({ sid, f0: 0 }))));
-}
-
-function decodePcm(base64) {
-  const bin = atob(base64);
-  const pcm = new Float32Array(bin.length >> 1);
-  for (let i = 0; i < pcm.length; i++) {
-    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
-    if (v >= 0x8000) v -= 0x10000;
-    pcm[i] = v / 32768;
-  }
-  return pcm;
-}
-
 // ---------------------------------------------------------------------------
 // Playback queue
 // ---------------------------------------------------------------------------
@@ -187,16 +167,6 @@ async function handle(msg) {
     case 'stop':
       stopAll('interrupted');
       return { ok: true };
-    case 'embed': {
-      const pcm = decodePcm(String(msg.audio || ''));
-      const r = await call('embed', { pcm: pcm.buffer });
-      return { ok: true, ...r };
-    }
-    case 'profile': {
-      await storedReady;
-      if (!stored.has(msg.voice.key)) return { ok: false, error: 'not-downloaded' };
-      return { ok: true, profile: (await profileVoice(msg.voice, msg.sids)).filter((p) => p.f0 > 0) };
-    }
     case 'stored':
       await storedReady;
       return { ok: true, stored: [...stored] };

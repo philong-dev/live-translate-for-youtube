@@ -3,12 +3,6 @@
 import * as ort from 'onnxruntime-web/wasm';
 import createPhonemize from '@diffusionstudio/piper-wasm/build/piper_phonemize.js';
 import { createPiper, encodeWav } from './piper-core.js';
-import { embed, pitch, rms, resample, SAMPLE_RATE } from './speaker-core.js';
-
-// Speaker voiceprint model (3D-Speaker CAM++, Chinese + English training, works across languages).
-const SPEAKER_MODEL_URL = 'https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/' +
-  '3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx';
-const SPEAKER_MODEL_FILE = 'speaker-campplus-zh-en.onnx';
 
 const ROOT = new URL('../', self.location.href); // extension root
 const HF_BASE = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/';
@@ -123,32 +117,6 @@ function getVoice(key) {
   return p;
 }
 
-// ---- speaker voiceprints ---------------------------------------------------------
-let speakerSession = null;
-
-function getSpeakerSession() {
-  if (!speakerSession) {
-    speakerSession = (async () => {
-      let model = await readFile(SPEAKER_MODEL_FILE);
-      if (!model) {
-        model = await fetchBuffer(SPEAKER_MODEL_URL); // one-time ~28 MB download
-        await writeFile(SPEAKER_MODEL_FILE, model);
-      }
-      return ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] });
-    })();
-    speakerSession.catch(() => { speakerSession = null; });
-  }
-  return speakerSession;
-}
-
-async function voiceprint(pcm) {
-  const level = rms(pcm);
-  if (level < 0.003) return { vector: null, f0: 0, level }; // silence or music fade
-  const session = await getSpeakerSession();
-  const v = await embed(ort, session, pcm);
-  return { vector: v ? Array.from(v, (x) => Math.round(x * 1e5) / 1e5) : null, f0: Math.round(pitch(pcm)), level };
-}
-
 // ---- messages ----------------------------------------------------------------
 let chain = Promise.resolve(); // synthesis runs one job at a time
 
@@ -160,14 +128,8 @@ self.onmessage = ({ data }) => {
       if (cmd === 'synth') {
         const voice = await getVoice(data.voice.key);
         const { pcm, sampleRate } = await piper.synthesize(voice, data.text, { speaker: data.speaker, speed: data.speed });
-        if (data.pitchOnly) { // used to profile how high/deep each speaker of a voice sounds
-          reply({ ok: true, result: { f0: Math.round(pitch(resample(pcm, sampleRate))) } });
-          return;
-        }
         const wav = encodeWav(pcm, sampleRate);
         reply({ ok: true, result: { wav, seconds: pcm.length / sampleRate } }, [wav]);
-      } else if (cmd === 'embed') {
-        reply({ ok: true, result: await voiceprint(new Float32Array(data.pcm)) });
       } else if (cmd === 'download') {
         await download(data.voice, (progress) => reply({ progress }));
         reply({ ok: true, result: { stored: await storedKeys() } });
@@ -183,6 +145,6 @@ self.onmessage = ({ data }) => {
       reply({ ok: false, error: String((e && e.message) || e) });
     }
   };
-  if (cmd === 'synth' || cmd === 'embed') chain = chain.then(run);
+  if (cmd === 'synth') chain = chain.then(run);
   else run(); // downloads and housekeeping don't wait for speech
 };

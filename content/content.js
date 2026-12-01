@@ -13,8 +13,6 @@
 
   const { DEFAULTS, resolveLang, sameLanguage, langKey } = globalThis.YTLT;
   const Captions = globalThis.YTLTCaptions;
-  const Speakers = globalThis.YTLTSpeakers;
-  const AudioLib = globalThis.YTLTAudio;
 
   const TICK_MS = 120;
   const CHUNK_MAX_LINES = 30;
@@ -144,10 +142,8 @@
       lang: d.tlang || d.lang,
       auto: d.kind === 'asr',
       groups: parsed.groups,
-      gen: 0,
-      speakerOf: new Map() // line index -> person id
+      gen: 0
     };
-    resetPeople();
     resetTranslations(track);
     mode = 'track';
     shownIdx = -1;
@@ -432,116 +428,9 @@
     return ms;
   }
 
-  // ---------------------------------------------------------------------------
-  // Different voice per person: listen to the start of each line, recognise the speaker
-  // by voiceprint, and read their lines with "their" voice.
-  // ---------------------------------------------------------------------------
-  const LISTEN_MS = 1200;
-  const tap = AudioLib.createAudioTap();
-  const people = { tracker: Speakers.createTracker(), decision: null, refining: false, pool: null, poolKey: '', error: '' };
-
-  function multiVoiceOn() {
-    return !!(settings.voice && settings.multiVoice && settings.enabled && mode === 'track' && track && video);
-  }
-
-  function resetPeople() {
-    people.tracker = Speakers.createTracker();
-    people.decision = null;
-    people.error = '';
-    if (track) track.speakerOf = new Map();
-  }
-
   function currentPiper() {
     if (settings.voiceEngine !== 'piper' || !track) return null;
     return (settings.piperVoices || {})[langKey(track.target)] || null;
-  }
-
-  /** Speaker numbers of the chosen neural voice, with how high/deep each sounds (profiled once). */
-  function ensurePool(piper) {
-    if (people.poolKey === piper.key) return;
-    people.poolKey = piper.key;
-    const sids = Speakers.spreadPool(piper.speakers, piper.speaker || 0, 24);
-    people.pool = sids.map((sid) => ({ sid, f0: 0 }));
-    send({ type: 'ytlt:profile', piper, sids }).then((res) => {
-      if (people.poolKey === piper.key && res && res.ok && res.profile && res.profile.length) people.pool = res.profile;
-    });
-  }
-
-  function giveVoice(person, piper) {
-    if (piper && piper.speakers > 1) {
-      ensurePool(piper);
-      const used = new Set(people.tracker.people
-        .filter((p) => p !== person && p.voice && p.voice.key === piper.key).map((p) => p.voice.sid));
-      const sid = Speakers.pickVoice(people.pool || [], people.tracker.pitchOf(person), used, person.skip || 0);
-      person.voice = { key: piper.key, sid: sid == null ? piper.speaker || 0 : sid };
-    } else {
-      person.voice = { key: '', index: person.id };
-    }
-  }
-
-  /** What to send to the background for `person` (null = the normal single voice). */
-  function voiceFor(person) {
-    const piper = currentPiper();
-    if (!person || !multiVoiceOn()) return { piper };
-    if (piper && piper.speakers > 1) {
-      if (!person.voice || person.voice.key !== piper.key) giveVoice(person, piper);
-      return { piper: { ...piper, speaker: person.voice.sid } };
-    }
-    // System voices rotate per person; a single-speaker neural voice stays the same for all.
-    return { piper, voiceIndex: person.id + (person.skip || 0) };
-  }
-
-  function listenThenSpeak(idx) {
-    const g = track.groups[idx];
-    const listen = Math.min(LISTEN_MS, Math.max(700, (g.end - g.start) * 0.5));
-    people.decision = { idx, from: g.start, to: g.start + listen, at: g.start + listen + 300 };
-    // Meanwhile prepare the line with the likeliest voice (whoever spoke last).
-    const v = voiceFor(people.tracker.last);
-    if (v.piper && track.trans[idx]) {
-      send({ type: 'ytlt:prepare', text: track.trans[idx], lang: track.target, baseRate: Number(settings.voiceRate) || 1, ...v });
-    }
-  }
-
-  async function decide(d) {
-    people.decision = null;
-    const tr = track;
-    let person = null;
-    const pcm = tap.extract(d.from, d.to);
-    if (pcm) {
-      const res = await send({ type: 'ytlt:embed', audio: AudioLib.encodePcm(pcm) });
-      if (tr !== track) return;
-      if (res && res.ok && res.vector) {
-        const r = people.tracker.classify(Float32Array.from(res.vector), res.f0 || 0);
-        person = r.person;
-        if (r.isNew) giveVoice(person, currentPiper());
-        people.error = '';
-      } else if (res && !res.ok) {
-        people.error = res.error || 'voice engine error';
-      }
-    } else if (tap.error) {
-      people.error = tap.error;
-    }
-    if (!person) person = people.tracker.fallback(); // silence/music: assume the last speaker
-    tr.speakerOf.set(d.idx, person.id);
-    if (shownIdx === d.idx) speakLine(d.idx, person, true);
-  }
-
-  /** After a line ends, use its full audio to sharpen that person's voiceprint. */
-  function refineLine(idx) {
-    const tr = track;
-    const id = tr.speakerOf.get(idx);
-    const g = tr.groups[idx];
-    if (id === undefined || people.refining || g.end - g.start < 1800) return;
-    const pcm = tap.extract(g.start, Math.min(g.end, g.start + 6000), 1500);
-    if (!pcm) return;
-    people.refining = true;
-    send({ type: 'ytlt:embed', audio: AudioLib.encodePcm(pcm) }).then((res) => {
-      people.refining = false;
-      const person = people.tracker.people[id];
-      if (tr === track && person && person.print && res && res.ok && res.vector) {
-        people.tracker.refine(person, Float32Array.from(res.vector), res.f0 || 0);
-      }
-    });
   }
 
   function speakCurrent() {
@@ -551,17 +440,10 @@
     if (idx < 0 || voice.spokenIdx === idx) return;
     if (!track.trans[idx]) return;
     voice.spokenIdx = idx;
-    if (multiVoiceOn()) {
-      tap.attach(video);
-      const known = track.speakerOf.get(idx);
-      if (known === undefined) { listenThenSpeak(idx); return; }
-      speakLine(idx, people.tracker.people[known], false);
-      return;
-    }
-    speakLine(idx, null, false);
+    speakLine(idx);
   }
 
-  function speakLine(idx, person, late) {
+  function speakLine(idx) {
     if (!video || video.paused || !track) return;
     const text = track.trans[idx];
     if (!text) return;
@@ -570,8 +452,7 @@
     const speed = video.playbackRate || 1;
     const remaining = (g.end - now) / speed;
     const progress = (now - g.start) / Math.max(1, g.end - g.start);
-    // Too late to start this line? (After listening first we accept a later start.)
-    if (late ? remaining < 600 : progress > 0.5 && remaining < 1500) return;
+    if (progress > 0.5 && remaining < 1500) return; // too late to start this line
 
     // Speed up for long lines, but never past the user's maximum.
     const natural = estimateSpeechMs(text);
@@ -589,8 +470,8 @@
     voice.safetyTimer = setTimeout(() => { voice.pending.clear(); unduck(false); }, (natural / rate) * 2 + 4000);
     const lang = langKey(track.target);
     const voiceName = (settings.voiceNames || {})[lang] || '';
-    const v = voiceFor(person);
-    send({ type: 'ytlt:speak', id, text, lang: track.target, rate, baseRate: base, enqueue, voiceName, ...v }).then((res) => {
+    const piper = currentPiper();
+    send({ type: 'ytlt:speak', id, text, lang: track.target, rate, baseRate: base, enqueue, voiceName, piper }).then((res) => {
       if (res && res.ok) {
         voice.fallback = res.fallback || '';
         return;
@@ -599,12 +480,9 @@
       if (res && res.error === 'no-voice') voice.missing = true;
       if (!voice.pending.size) unduck(true);
     });
-    // Neural voices take a moment to generate: prepare the next line while this one plays
-    // (with its known speaker's voice, or this speaker's as the best guess).
+    // Neural voices take a moment to generate: prepare the next line while this one plays.
     const nextText = track.trans[idx + 1];
-    const nextKnown = track.speakerOf.get(idx + 1);
-    const next = nextKnown !== undefined ? voiceFor(people.tracker.people[nextKnown]) : v;
-    if (nextText && next.piper) send({ type: 'ytlt:prepare', text: nextText, lang: track.target, baseRate: base, ...next });
+    if (nextText && piper) send({ type: 'ytlt:prepare', text: nextText, lang: track.target, baseRate: base, piper });
   }
 
   function stopVoice(immediate) {
@@ -636,7 +514,7 @@
     else voice.releaseTimer = setTimeout(restore, 350);
   }
 
-  const onSeeking = () => { stopVoice(false); voice.spokenIdx = -1; people.decision = null; };
+  const onSeeking = () => { stopVoice(false); voice.spokenIdx = -1; };
   const onPause = () => { stopVoice(false); voice.spokenIdx = -1; };
   const onPlay = () => { voice.spokenIdx = -1; speakCurrent(); };
 
@@ -649,7 +527,6 @@
   function unbindVideo() {
     if (!video) return;
     stopVoice(true);
-    tap.detach();
     video.removeEventListener('seeking', onSeeking);
     video.removeEventListener('pause', onPause);
     video.removeEventListener('play', onPlay);
@@ -667,8 +544,6 @@
     shownIdx = -1;
     ccDoneFor = null;
     Object.assign(live, { text: '', shown: '', trans: '', next: null, error: '' });
-    resetPeople();
-    tap.detach();
     render();
     if (id && captured.has(id)) loadTrack(captured.get(id));
   }
@@ -683,17 +558,9 @@
       const t = video.currentTime * 1000;
       const idx = captionsState() === false || isAdShowing() ? -1 : Captions.findGroupIndex(track.groups, t);
       if (idx !== shownIdx) {
-        const prev = shownIdx;
         shownIdx = idx;
         render();
-        if (prev >= 0 && multiVoiceOn()) refineLine(prev);
         speakCurrent();
-      }
-      if (multiVoiceOn()) {
-        if (!video.paused) tap.attach(video);
-        if (people.decision && t >= people.decision.at) decide(people.decision);
-      } else {
-        tap.detach();
       }
       pump(t);
     } else {
@@ -726,15 +593,7 @@
       hasCaptions: btn ? btn.style.display !== 'none' : null,
       voice: settings.voice,
       voiceMissing: voice.missing,
-      voiceFallback: voice.fallback,
-      multiVoice: multiVoiceOn(),
-      peopleError: people.error,
-      people: multiVoiceOn() ? people.tracker.people.map((p) => ({
-        id: p.id,
-        pitch: Speakers.pitchLabel(people.tracker.pitchOf(p)),
-        voice: p.voice && p.voice.sid != null ? `speaker ${p.voice.sid + 1}` : `system voice ${p.id + 1}`,
-        lines: p.n
-      })) : []
+      voiceFallback: voice.fallback
     };
   }
 
@@ -746,14 +605,5 @@
     }
     // Only frames that are showing a video answer, so the popup hears from the right one.
     if (msg.type === 'ytlt:status' && videoId) sendResponse(status());
-    // Popup: "try another voice" for one person.
-    if (msg.type === 'ytlt:reroll' && videoId) {
-      const person = people.tracker.people[msg.id];
-      if (person) {
-        person.skip = (person.skip || 0) + 1;
-        giveVoice(person, currentPiper());
-      }
-      sendResponse(status());
-    }
   });
 })();

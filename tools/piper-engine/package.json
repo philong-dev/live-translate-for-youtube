@@ -6,8 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test-node.mjs",
-    "test:speakers": "node test-speakers.mjs"
+    "test": "node test-node.mjs"
   },
   "dependencies": {
     "@diffusionstudio/piper-wasm": "1.0.0",

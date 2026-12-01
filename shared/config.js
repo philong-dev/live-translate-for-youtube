@@ -54,7 +54,6 @@
     voiceMaxRate: 1.4,     // never speak faster than this, even for long lines
     voiceNames: {},        // chosen system voice per language, e.g. { en: 'Google UK English Female' }
     voiceEngine: 'system', // 'system' (Chrome/Windows voices) | 'piper' (offline neural voices)
-    multiVoice: false,     // recognise who is speaking and give each person their own voice
     piperVoices: {}        // chosen Piper voice per language: { en: { key, model, config, speakers, speaker } }
   };
 

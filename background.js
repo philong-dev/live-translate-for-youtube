@@ -205,27 +205,8 @@ async function speak(msg, sender) {
   return fallback && result.ok ? { ...result, fallback } : result;
 }
 
-/** Different people with system voices: rotate through the matching voices, then vary pitch. */
-async function pickSystemVoiceFor(lang, preferredName, index) {
-  if (!voices || !voices.length) voices = await loadVoices();
-  const list = voices
-    .map((v) => ({ v, score: self.YTLT.voiceScore(v, lang) + (v.voiceName === preferredName ? 10 : 0) }))
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .map((x) => x.v);
-  if (!list.length) return { voice: null, pitch: 1 };
-  const round = Math.floor(index / list.length);
-  return { voice: list[index % list.length], pitch: round === 0 ? 1 : round % 2 ? 0.8 : 1.25 };
-}
-
 async function speakSystem(msg, sender) {
-  let voice;
-  let pitch = 1;
-  if (Number.isInteger(msg.voiceIndex) && msg.voiceIndex >= 0) {
-    ({ voice, pitch } = await pickSystemVoiceFor(String(msg.lang || 'en'), msg.voiceName ? String(msg.voiceName) : '', msg.voiceIndex));
-  } else {
-    voice = await pickVoice(String(msg.lang || 'en'), msg.voiceName ? String(msg.voiceName) : '');
-  }
+  const voice = await pickVoice(String(msg.lang || 'en'), msg.voiceName ? String(msg.voiceName) : '');
   if (!voice) return { ok: false, error: 'no-voice' };
   const tabId = sender.tab && sender.tab.id;
   const frameId = sender.frameId;
@@ -234,7 +215,6 @@ async function speakSystem(msg, sender) {
     voiceName: voice.voiceName,
     lang: voice.lang,
     rate,
-    pitch,
     enqueue: !!msg.enqueue, // true: let the current line finish first
     onEvent: (event) => {
       if (!['end', 'interrupted', 'cancelled', 'error'].includes(event.type) || tabId == null) return;
@@ -287,29 +267,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         { frameId: msg.frameId || 0 }).catch(() => {});
     }
     return;
-  }
-
-  // Speaker voiceprint of a short audio clip (base64 16-bit PCM, 16 kHz mono).
-  if (msg.type === 'ytlt:embed') {
-    const audio = typeof msg.audio === 'string' ? msg.audio : '';
-    if (!audio || audio.length > 2_000_000) { sendResponse({ ok: false, error: 'bad audio' }); return; }
-    toOffscreen({ cmd: 'embed', audio }).then(sendResponse,
-      (err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
-    return true;
-  }
-
-  // How high/deep each speaker of a multi-speaker neural voice sounds (cached per voice).
-  if (msg.type === 'ytlt:profile') {
-    if (!validPiperVoice(msg.piper) || !Array.isArray(msg.sids)) { sendResponse({ ok: false, error: 'bad request' }); return; }
-    const sids = msg.sids.map((n) => Math.floor(Number(n))).filter((n) => n >= 0).slice(0, 48);
-    const cacheKey = 'voiceProfile:' + msg.piper.key;
-    chrome.storage.local.get(cacheKey).then(async (stored) => {
-      if (stored[cacheKey] && stored[cacheKey].length) return { ok: true, profile: stored[cacheKey] };
-      const res = await toOffscreen({ cmd: 'profile', voice: { key: msg.piper.key, model: msg.piper.model, config: msg.piper.config }, sids });
-      if (res && res.ok && res.profile.length) await chrome.storage.local.set({ [cacheKey]: res.profile });
-      return res;
-    }).then(sendResponse, (err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
-    return true;
   }
 
   // Popup: manage downloaded neural voices.

@@ -53,27 +53,6 @@
         window.lastWav = r.wav;
       }
       try { await call('synth', { voice: { key: 'nope' }, text: 'x' }); } catch (e) { window.results.missing = e.message; log('missing voice ->', e.message); }
-
-      // Speaker voiceprint of the generated speech (resampled to 16 kHz like the extension does).
-      const decoded = await ctx.decodeAudioData(window.lastWav.slice(0));
-      const off = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
-      const src = off.createBufferSource();
-      src.buffer = decoded; src.connect(off.destination); src.start();
-      const pcm16k = (await off.startRendering()).getChannelData(0);
-      let t = performance.now();
-      const e1 = await call('embed', { pcm: pcm16k.slice(0, 19200).buffer });
-      window.results.embedFirstMs = Math.round(performance.now() - t); // includes model download
-      t = performance.now();
-      const e2 = await call('embed', { pcm: pcm16k.slice(0, 19200).buffer });
-      window.results.embedMs = Math.round(performance.now() - t);
-      const dot = e1.vector.reduce((s, x, i) => s + x * e2.vector[i], 0);
-      window.results.embed = { dims: e1.vector.length, f0: e1.f0, sameClipSimilarity: +dot.toFixed(3) };
-      log(`voiceprint: ${e1.vector.length} dims, pitch ${e1.f0} Hz, first ${window.results.embedFirstMs}ms, then ${window.results.embedMs}ms`);
-      const silent = await call('embed', { pcm: new Float32Array(16000).buffer });
-      window.results.silentVector = silent.vector;
-      const prof = await call('synth', { voice, text: 'Hello, how are you doing today?', speaker: 0, speed: 1, pitchOnly: true });
-      window.results.profileF0 = prof.f0;
-      log('pitch-only synth:', prof.f0, 'Hz');
       window.results.ok = true;
       document.getElementById('play').disabled = false;
       document.getElementById('play').onclick = () => new Audio(URL.createObjectURL(new Blob([window.lastWav], { type: 'audio/wav' }))).play();

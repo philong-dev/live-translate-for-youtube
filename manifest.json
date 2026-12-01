@@ -50,7 +50,7 @@
     },
     {
       "matches": ["https://www.youtube.com/*", "https://www.youtube-nocookie.com/*"],
-      "js": ["shared/config.js", "content/captions.js", "content/speakers.js", "content/audio-tap.js", "content/content.js"],
+      "js": ["shared/config.js", "content/captions.js", "content/content.js"],
       "css": ["content/overlay.css"],
       "run_at": "document_start",
       "all_frames": true
