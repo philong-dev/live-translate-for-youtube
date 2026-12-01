@@ -1,0 +1,228 @@
+/* Hidden extension page (chrome.offscreen) that hosts the Piper voice engine.
+   The engine runs in a worker; this page queues lines, prepares upcoming ones ahead of time
+   and plays the audio. Talks to background.js via runtime messages with target 'offscreen'. */
+'use strict';
+
+const worker = new Worker('piper-worker.js', { type: 'module' });
+const calls = new Map();
+let nextCall = 1;
+
+worker.onmessage = ({ data }) => {
+  const c = calls.get(data.id);
+  if (!c) return;
+  if (data.progress) { if (c.onProgress) c.onProgress(data.progress); return; }
+  calls.delete(data.id);
+  if (data.ok) c.resolve(data.result);
+  else c.reject(new Error(data.error));
+};
+worker.onerror = (e) => {
+  for (const c of calls.values()) c.reject(new Error(e.message || 'Voice engine crashed'));
+  calls.clear();
+};
+
+function call(cmd, args = {}, onProgress) {
+  return new Promise((resolve, reject) => {
+    const id = nextCall++;
+    calls.set(id, { resolve, reject, onProgress });
+    worker.postMessage({ id, cmd, ...args });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Downloaded voices
+// ---------------------------------------------------------------------------
+let stored = new Set();
+const storedReady = call('stored').then((r) => { stored = new Set(r.stored); }, () => {});
+
+// ---------------------------------------------------------------------------
+// Synthesis jobs: lines to speak now go before lines prepared in advance.
+// ---------------------------------------------------------------------------
+const CACHE_MAX = 30;
+const cache = new Map(); // key -> { promise<url>, url, job }
+const jobs = [];
+let busy = false;
+
+const cacheKey = (it) => [it.voice.key, it.speaker | 0, it.baseRate, it.text].join('\u0001');
+
+function getAudio(item, urgent) {
+  const key = cacheKey(item);
+  let entry = cache.get(key);
+  if (entry) {
+    cache.delete(key);
+    cache.set(key, entry);
+    if (urgent && entry.job) entry.job.urgent = true;
+    return entry.promise;
+  }
+  entry = {};
+  const { voice, speaker, baseRate, text } = item;
+  entry.promise = new Promise((resolve, reject) => {
+    entry.job = {
+      urgent, resolve, reject,
+      run: async () => {
+        const r = await call('synth', { voice, speaker, speed: baseRate, text });
+        return URL.createObjectURL(new Blob([r.wav], { type: 'audio/wav' }));
+      }
+    };
+    jobs.push(entry.job);
+  }).then((url) => { entry.url = url; entry.job = null; return url; });
+  entry.promise.catch(() => cache.delete(key));
+  cache.set(key, entry);
+  while (cache.size > CACHE_MAX) {
+    const [oldKey, old] = cache.entries().next().value;
+    if (!old.url) break; // still being made
+    cache.delete(oldKey);
+    URL.revokeObjectURL(old.url);
+  }
+  pump();
+  return entry.promise;
+}
+
+async function pump() {
+  if (busy || !jobs.length) return;
+  let i = jobs.findIndex((j) => j.urgent);
+  if (i < 0) i = 0;
+  const job = jobs.splice(i, 1)[0];
+  busy = true;
+  try {
+    job.resolve(await job.run());
+  } catch (e) {
+    job.reject(e);
+  } finally {
+    busy = false;
+    pump();
+  }
+}
+
+/** Background job: how high/deep do these speakers of a voice sound? -> [{ sid, f0 }] */
+function profileVoice(voice, sids) {
+  const text = 'Hello, how are you doing today? One, two, three.';
+  return Promise.all(sids.map((sid) => new Promise((resolve, reject) => {
+    jobs.push({ urgent: false, resolve, reject, run: () => call('synth', { voice, speaker: sid, speed: 1, text, pitchOnly: true }) });
+    pump();
+  }).then((r) => ({ sid, f0: r.f0 }), () => ({ sid, f0: 0 }))));
+}
+
+function decodePcm(base64) {
+  const bin = atob(base64);
+  const pcm = new Float32Array(bin.length >> 1);
+  for (let i = 0; i < pcm.length; i++) {
+    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    if (v >= 0x8000) v -= 0x10000;
+    pcm[i] = v / 32768;
+  }
+  return pcm;
+}
+
+// ---------------------------------------------------------------------------
+// Playback queue
+// ---------------------------------------------------------------------------
+let current = null;
+const queue = [];
+
+function emit(item, reason) {
+  if (item.tabId == null) return; // e.g. the popup's "Test" button
+  chrome.runtime.sendMessage({ type: 'ytlt:piperEvent', id: item.id, tabId: item.tabId, frameId: item.frameId, reason })
+    .catch(() => {});
+}
+
+function stopAll(reason) {
+  if (current) {
+    if (current.audio) current.audio.pause();
+    emit(current, reason);
+    current = null;
+  }
+  for (const item of queue.splice(0)) emit(item, 'cancelled');
+}
+
+function speak(item) {
+  if (!item.enqueue) stopAll('interrupted');
+  item.audioUrl = getAudio(item, true);
+  queue.push(item);
+  if (!current) playNext();
+}
+
+async function playNext() {
+  const item = queue.shift();
+  if (!item) return;
+  current = item;
+  let url;
+  try {
+    url = await item.audioUrl;
+  } catch (e) {
+    if (current === item) { emit(item, 'error'); current = null; playNext(); }
+    return;
+  }
+  if (current !== item) return; // stopped while it was being made
+  const audio = new Audio(url);
+  audio.preservesPitch = true;
+  audio.playbackRate = Math.min(3, Math.max(0.5, Number(item.extraSpeed) || 1));
+  item.audio = audio;
+  const finish = (reason) => {
+    if (current !== item) return;
+    emit(item, reason);
+    current = null;
+    playNext();
+  };
+  audio.onended = () => finish('end');
+  audio.onerror = () => finish('error');
+  audio.play().catch(() => finish('error'));
+}
+
+// ---------------------------------------------------------------------------
+// Messages from background.js
+// ---------------------------------------------------------------------------
+async function handle(msg) {
+  switch (msg.cmd) {
+    case 'speak': {
+      await storedReady;
+      if (!stored.has(msg.item.voice.key)) return { ok: false, error: 'not-downloaded' };
+      speak(msg.item);
+      return { ok: true };
+    }
+    case 'prepare': {
+      await storedReady;
+      if (stored.has(msg.item.voice.key)) getAudio(msg.item, false).catch(() => {});
+      return { ok: true };
+    }
+    case 'stop':
+      stopAll('interrupted');
+      return { ok: true };
+    case 'embed': {
+      const pcm = decodePcm(String(msg.audio || ''));
+      const r = await call('embed', { pcm: pcm.buffer });
+      return { ok: true, ...r };
+    }
+    case 'profile': {
+      await storedReady;
+      if (!stored.has(msg.voice.key)) return { ok: false, error: 'not-downloaded' };
+      return { ok: true, profile: (await profileVoice(msg.voice, msg.sids)).filter((p) => p.f0 > 0) };
+    }
+    case 'stored':
+      await storedReady;
+      return { ok: true, stored: [...stored] };
+    case 'download': {
+      const key = msg.voice.key;
+      const r = await call('download', { voice: msg.voice }, (p) => {
+        chrome.runtime.sendMessage({ type: 'ytlt:piperProgress', key, loaded: p.loaded, total: p.total }).catch(() => {});
+      });
+      stored = new Set(r.stored);
+      return { ok: true, stored: r.stored };
+    }
+    case 'remove': {
+      const r = await call('remove', { key: msg.key });
+      stored = new Set(r.stored);
+      for (const [k, entry] of cache) {
+        if (k.startsWith(msg.key + '\u0001')) { cache.delete(k); if (entry.url) URL.revokeObjectURL(entry.url); }
+      }
+      return { ok: true, stored: r.stored };
+    }
+    default:
+      return { ok: false, error: 'Unknown command' };
+  }
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || msg.target !== 'offscreen') return false;
+  handle(msg).then(sendResponse, (e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+  return true;
+});

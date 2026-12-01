@@ -1,0 +1,19 @@
+{
+  "name": "ytlt-piper-engine",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Builds the offline Piper voice engine used by the extension's voice-over (offscreen/piper-worker.js + vendor/).",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test-node.mjs",
+    "test:speakers": "node test-speakers.mjs"
+  },
+  "dependencies": {
+    "@diffusionstudio/piper-wasm": "1.0.0",
+    "onnxruntime-web": "1.31.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

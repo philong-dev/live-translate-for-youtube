@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Piper engine harness</title>
+  <style>body { font: 14px system-ui; margin: 20px; } pre { background: #f4f4f4; padding: 10px; }</style>
+</head>
+<body>
+  <!-- Dev page: serve the extension folder over http (e.g. python -m http.server) and open
+       /tools/piper-engine/harness.html to exercise the built worker in a real browser. -->
+  <h1>Piper engine harness</h1>
+  <button id="play" disabled>▶ Play last result</button>
+  <pre id="log"></pre>
+  <script type="module">
+    const log = (...a) => { document.getElementById('log').textContent += a.join(' ') + '\n'; };
+    const worker = new Worker('../../offscreen/piper-worker.js', { type: 'module' });
+    let n = 1;
+    const pending = new Map();
+    worker.onmessage = ({ data }) => {
+      const p = pending.get(data.id);
+      if (!p) return;
+      if (data.progress) { p.progress?.(data.progress); return; }
+      pending.delete(data.id);
+      data.ok ? p.resolve(data.result) : p.reject(new Error(data.error));
+    };
+    worker.onerror = (e) => log('WORKER ERROR', e.message);
+    const call = (cmd, args = {}, progress) => new Promise((resolve, reject) => {
+      const id = n++; pending.set(id, { resolve, reject, progress }); worker.postMessage({ id, cmd, ...args });
+    });
+
+    const voice = {
+      key: 'en_GB-alan-low',
+      model: 'en/en_GB/alan/low/en_GB-alan-low.onnx',
+      config: 'en/en_GB/alan/low/en_GB-alan-low.onnx.json'
+    };
+    window.results = {};
+    try {
+      let stored = (await call('stored')).stored;
+      log('stored before:', JSON.stringify(stored));
+      if (!stored.includes(voice.key)) {
+        const t = performance.now();
+        stored = (await call('download', { voice }, (p) => {})).stored;
+        log(`downloaded in ${Math.round(performance.now() - t)}ms; stored:`, JSON.stringify(stored));
+      }
+      const ctx = new AudioContext();
+      const text = 'If you look at the interactions of a human brain, intelligence is wonderfully interactive.';
+      for (const speed of [1, 1.4]) {
+        const t = performance.now();
+        const r = await call('synth', { voice, text, speaker: 0, speed });
+        const audio = await ctx.decodeAudioData(r.wav.slice(0));
+        window.results['speed' + speed] = { ms: Math.round(performance.now() - t), seconds: +audio.duration.toFixed(2) };
+        log(`speed ${speed}: ${audio.duration.toFixed(2)}s audio in ${Math.round(performance.now() - t)}ms`);
+        window.lastWav = r.wav;
+      }
+      try { await call('synth', { voice: { key: 'nope' }, text: 'x' }); } catch (e) { window.results.missing = e.message; log('missing voice ->', e.message); }
+
+      // Speaker voiceprint of the generated speech (resampled to 16 kHz like the extension does).
+      const decoded = await ctx.decodeAudioData(window.lastWav.slice(0));
+      const off = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
+      const src = off.createBufferSource();
+      src.buffer = decoded; src.connect(off.destination); src.start();
+      const pcm16k = (await off.startRendering()).getChannelData(0);
+      let t = performance.now();
+      const e1 = await call('embed', { pcm: pcm16k.slice(0, 19200).buffer });
+      window.results.embedFirstMs = Math.round(performance.now() - t); // includes model download
+      t = performance.now();
+      const e2 = await call('embed', { pcm: pcm16k.slice(0, 19200).buffer });
+      window.results.embedMs = Math.round(performance.now() - t);
+      const dot = e1.vector.reduce((s, x, i) => s + x * e2.vector[i], 0);
+      window.results.embed = { dims: e1.vector.length, f0: e1.f0, sameClipSimilarity: +dot.toFixed(3) };
+      log(`voiceprint: ${e1.vector.length} dims, pitch ${e1.f0} Hz, first ${window.results.embedFirstMs}ms, then ${window.results.embedMs}ms`);
+      const silent = await call('embed', { pcm: new Float32Array(16000).buffer });
+      window.results.silentVector = silent.vector;
+      const prof = await call('synth', { voice, text: 'Hello, how are you doing today?', speaker: 0, speed: 1, pitchOnly: true });
+      window.results.profileF0 = prof.f0;
+      log('pitch-only synth:', prof.f0, 'Hz');
+      window.results.ok = true;
+      document.getElementById('play').disabled = false;
+      document.getElementById('play').onclick = () => new Audio(URL.createObjectURL(new Blob([window.lastWav], { type: 'audio/wav' }))).play();
+    } catch (e) {
+      window.results.error = e.message;
+      log('FAILED', e.stack || e.message);
+    }
+  </script>
+</body>
+</html>

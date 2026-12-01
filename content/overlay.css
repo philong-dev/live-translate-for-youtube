@@ -1,0 +1,73 @@
+/* Subtitle overlay drawn inside YouTube's player (so it also works in fullscreen). */
+.ytlt-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--ytlt-bottom, 6%) + var(--ytlt-controls, 0px));
+  z-index: 40;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25em;
+  padding: 0 4%;
+  pointer-events: none;
+  font-family: "YouTube Noto", Roboto, "Noto Sans", Arial, sans-serif;
+  font-size: var(--ytlt-font, 22px);
+  transition: bottom 0.15s ease;
+}
+
+.ytlt-overlay.ytlt-visible {
+  display: flex;
+}
+
+/* Move up while YouTube's control bar is showing. */
+.html5-video-player:not(.ytp-autohide) .ytlt-overlay {
+  --ytlt-controls: 54px;
+}
+.html5-video-player.ytp-big-mode:not(.ytp-autohide) .ytlt-overlay {
+  --ytlt-controls: 76px;
+}
+
+.ytlt-row {
+  max-width: 92%;
+  text-align: center;
+  line-height: 1.45;
+}
+
+.ytlt-row[hidden] {
+  display: none;
+}
+
+.ytlt-text {
+  padding: 0.08em 0.4em;
+  border-radius: 0.18em;
+  background: rgba(8, 8, 8, 0.78);
+  color: #fff;
+  white-space: pre-wrap;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.ytlt-orig {
+  font-size: 0.74em;
+}
+
+.ytlt-orig .ytlt-text {
+  color: #e4e4e4;
+  background: rgba(8, 8, 8, 0.62);
+}
+
+.ytlt-trans .ytlt-text {
+  color: #fff;
+  font-weight: 500;
+}
+
+/* Original shown while its translation is still on the way. */
+.ytlt-orig.ytlt-pending .ytlt-text {
+  color: #bdbdbd;
+}
+
+/* YouTube's own captions stay in the page (we read them in live mode) but are invisible. */
+.ytlt-hide-native .ytp-caption-window-container {
+  opacity: 0 !important;
+}

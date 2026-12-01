@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>YouTube Live Translate</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="../icons/icon32.png" alt="" width="22" height="22">
+    <h1>Live Translate</h1>
+    <label class="switch" title="Turn translation on or off">
+      <input type="checkbox" id="enabled" aria-label="Translation on">
+      <span class="track"></span>
+    </label>
+  </header>
+
+  <div class="status" id="status" data-tone="idle">
+    <span class="dot"></span>
+    <span id="statusText">Checking this tab…</span>
+  </div>
+
+  <main>
+    <label class="field">
+      <span class="label">Translate captions to</span>
+      <select id="targetLang"></select>
+    </label>
+
+    <div class="field">
+      <span class="label">Show</span>
+      <div class="segmented" role="radiogroup" aria-label="Show">
+        <label><input type="radio" name="display" value="dual"><span>Original + translation</span></label>
+        <label><input type="radio" name="display" value="translation"><span>Translation only</span></label>
+      </div>
+    </div>
+
+    <label class="field">
+      <span class="label">Text size <output id="fontScaleOut"></output></span>
+      <input type="range" id="fontScale" min="0.6" max="2" step="0.05">
+    </label>
+
+    <label class="field">
+      <span class="label">Height above bottom <output id="positionOut"></output></span>
+      <input type="range" id="position" min="0" max="60" step="1">
+    </label>
+
+    <label class="check">
+      <input type="checkbox" id="autoCC">
+      <span>Turn on YouTube captions automatically</span>
+    </label>
+
+    <section class="voice">
+      <label class="check">
+        <input type="checkbox" id="voice">
+        <span><strong>Voice-over</strong> — read translations aloud</span>
+      </label>
+      <div id="voiceOpts">
+        <div class="segmented" role="radiogroup" aria-label="Voice engine">
+          <label><input type="radio" name="voiceEngine" value="system"><span>System voices</span></label>
+          <label><input type="radio" name="voiceEngine" value="piper"><span>Neural · offline</span></label>
+        </div>
+
+        <div class="field" id="systemBox">
+          <label class="label" for="voiceName">Voice</label>
+          <div class="row">
+            <select id="voiceName"></select>
+            <button type="button" id="testVoice" title="Play a sample with this voice">▶ Test</button>
+          </div>
+        </div>
+
+        <div class="field" id="piperBox" hidden>
+          <label class="label" for="piperVoice">Neural voice</label>
+          <select id="piperVoice"></select>
+          <div class="row speaker" id="speakerRow" hidden>
+            <label for="piperSpeaker">Speaker</label>
+            <input type="number" id="piperSpeaker" min="1" step="1" inputmode="numeric">
+            <span class="hint" id="speakerCount"></span>
+            <button type="button" id="randomSpeaker" title="Try a random speaker">🎲 Random</button>
+          </div>
+          <div class="row">
+            <button type="button" id="piperDownload" class="primary">Download</button>
+            <button type="button" id="piperTest" title="Play a sample with this voice">▶ Test</button>
+            <button type="button" id="piperRemove" title="Delete this voice from your computer">Delete</button>
+          </div>
+          <progress id="piperProgress" max="1" value="0" hidden></progress>
+          <p class="hint" id="piperNote"></p>
+        </div>
+
+        <label class="check">
+          <input type="checkbox" id="multiVoice">
+          <span><strong>Different voice per person</strong> — listens to who is talking</span>
+        </label>
+        <div class="people" id="peopleBox" hidden>
+          <p class="hint" id="peopleNote"></p>
+          <ul id="peopleList"></ul>
+        </div>
+        <label class="field">
+          <span class="label">Original audio while speaking <output id="voiceDuckOut"></output></span>
+          <input type="range" id="voiceDuck" min="0" max="1" step="0.05">
+        </label>
+        <label class="field">
+          <span class="label">Voice speed <output id="voiceRateOut"></output></span>
+          <input type="range" id="voiceRate" min="0.6" max="1.6" step="0.05">
+        </label>
+        <label class="field">
+          <span class="label">Max speed for long lines <output id="voiceMaxRateOut"></output></span>
+          <input type="range" id="voiceMaxRate" min="1" max="2.2" step="0.05">
+        </label>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Toggle: <kbd id="shortcut">Alt+T</kbd></span>
+    <span>Translations by Google Translate</span>
+  </footer>
+
+  <script src="../shared/config.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
