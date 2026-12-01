@@ -58,10 +58,12 @@ function getAudio(item, urgent) {
   entry.promise = new Promise((resolve, reject) => {
     entry.job = {
       urgent, resolve, reject,
-      run: async () => {
-        const r = await call('synth', { voice, speaker, speed: baseRate, text });
-        return URL.createObjectURL(new Blob([r.wav], { type: 'audio/wav' }));
-      }
+      run: item.engine === 'google'
+        ? () => googleSpeech(text, item.lang)
+        : async () => {
+          const r = await call('synth', { voice, speaker, speed: baseRate, text });
+          return URL.createObjectURL(new Blob([r.wav], { type: 'audio/wav' }));
+        }
     };
     jobs.push(entry.job);
   }).then((url) => { entry.url = url; entry.job = null; return url; });
@@ -91,6 +93,20 @@ async function pump() {
     busy = false;
     pump();
   }
+}
+
+/** Google Translate's online voice (for languages without another voice). Returns an audio URL. */
+async function googleSpeech(text, lang) {
+  const parts = [];
+  for (const piece of YTLT.splitForSpeech(text, 190)) { // the service reads ~200 characters at a time
+    const url = 'https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8' +
+      `&tl=${encodeURIComponent(lang)}&q=${encodeURIComponent(piece)}`;
+    const res = await fetch(url, { credentials: 'omit' });
+    if (!res.ok) throw new Error(`google-tts HTTP ${res.status}`);
+    parts.push(await res.arrayBuffer()); // MP3 pieces play back to back when joined
+  }
+  if (!parts.length) throw new Error('nothing to say');
+  return URL.createObjectURL(new Blob(parts, { type: 'audio/mpeg' }));
 }
 
 // ---------------------------------------------------------------------------
@@ -155,7 +171,7 @@ async function handle(msg) {
   switch (msg.cmd) {
     case 'speak': {
       await storedReady;
-      if (!stored.has(msg.item.voice.key)) return { ok: false, error: 'not-downloaded' };
+      if (msg.item.engine !== 'google' && !stored.has(msg.item.voice.key)) return { ok: false, error: 'not-downloaded' };
       speak(msg.item);
       return { ok: true };
     }

@@ -59,6 +59,10 @@ const hfUrl = (path) => HF_BASE + path.split('/').map(encodeURIComponent).join('
 
 async function download(voice, report) {
   const config = await fetchBuffer(hfUrl(voice.config));
+  // Check the (small) config before fetching the (large) model: some voices need a
+  // pronunciation system this engine doesn't include.
+  const type = JSON.parse(new TextDecoder().decode(config)).phoneme_type || 'espeak';
+  if (type !== 'espeak') throw new Error('unsupported-phonemizer');
   const res = await fetch(hfUrl(voice.model));
   if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
   const total = Number(res.headers.get('Content-Length')) || voice.size || 0;

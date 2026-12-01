@@ -1,0 +1,118 @@
+:root {
+  --bg: #ffffff;
+  --surface: #f4f4f7;
+  --text: #17171c;
+  --muted: #5d5d69;
+  --border: #e1e1e8;
+  --accent: #5b4ee6;
+  --hero-a: #312e81;
+  --hero-b: #6d28d9;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16161b;
+    --surface: #23232b;
+    --text: #f1f1f4;
+    --muted: #a8a8b5;
+    --border: #34343e;
+    --accent: #a59bff;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+a { color: var(--accent); }
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 36px max(16px, calc(50% - 380px));
+  background: linear-gradient(135deg, var(--hero-a), var(--hero-b));
+  color: #fff;
+}
+.top h1 { margin: 0; font-size: 28px; line-height: 1.2; }
+.top p { margin: 4px 0 0; opacity: 0.85; }
+
+.welcome, main, footer {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.welcome {
+  margin-top: 24px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--surface);
+  border-left: 4px solid var(--accent);
+}
+.welcome[hidden] { display: none; }
+.welcome h2 { margin: 0 0 4px; font-size: 20px; }
+.welcome p { margin: 0; color: var(--muted); }
+
+section { margin: 36px 0; }
+h2 { font-size: 22px; margin: 0 0 12px; }
+
+.steps { padding-left: 24px; }
+.steps li { margin-bottom: 10px; }
+.plain { padding-left: 20px; }
+.plain li { margin-bottom: 6px; }
+
+figure { margin: 18px 0 0; }
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+details {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 16px;
+  margin-bottom: 8px;
+  background: var(--surface);
+}
+summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 600;
+}
+details[open] summary { border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+details p, details ul { margin: 10px 0; }
+details ul { padding-left: 20px; }
+
+kbd, code {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  font: 0.9em ui-monospace, Consolas, monospace;
+}
+
+footer {
+  padding-top: 8px;
+  padding-bottom: 48px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  text-align: center;
+}
+footer .small { font-size: 13px; }
+[hidden] { display: none !important; }
+
+@media (max-width: 520px) {
+  .top { flex-direction: column; align-items: flex-start; }
+  .top h1 { font-size: 24px; }
+}

@@ -63,6 +63,36 @@
     source: 'https://github.com/philong-dev/live-translate-for-youtube'
   };
 
+  // Languages Google Translate's online speech can read aloud (checked 2026-12-01 against
+  // translate_tts for every language above). Used when there is no other voice.
+  const GOOGLE_TTS = new Set(['af', 'sq', 'am', 'ar', 'eu', 'bn', 'bs', 'bg', 'ca', 'zh-CN', 'zh-TW',
+    'hr', 'cs', 'da', 'nl', 'en', 'et', 'tl', 'fi', 'fr', 'gl', 'de', 'el', 'gu', 'ha', 'iw', 'hi',
+    'hu', 'is', 'id', 'it', 'ja', 'jw', 'kn', 'km', 'ko', 'la', 'lv', 'lt', 'ms', 'ml', 'mr', 'my',
+    'ne', 'no', 'pl', 'pt', 'pa', 'ro', 'ru', 'sr', 'si', 'sk', 'es', 'su', 'sw', 'sv', 'ta', 'te',
+    'th', 'tr', 'uk', 'ur', 'vi', 'cy']);
+  const GOOGLE_VOICE = '__google__'; // voice-picker value meaning "Google's online voice"
+
+  // Neural voices that need a pronunciation system this extension doesn't bundle
+  // (phoneme_type "japanese" / "pinyin"). Others are detected when downloading.
+  const UNSUPPORTED_PIPER = new Set(['ja_JP-hi_fi_captain-medium', 'zh_CN-chaowen-medium', 'zh_CN-xiao_ya-medium']);
+
+  /** Split text into pieces of at most `max` characters, preferring sentence and word breaks. */
+  function splitForSpeech(text, max = 190) {
+    const out = [];
+    let rest = String(text || '').replace(/\s+/g, ' ').trim();
+    while (rest.length > max) {
+      const slice = rest.slice(0, max + 1);
+      let cut = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '),
+        slice.lastIndexOf('。'), slice.lastIndexOf('！'), slice.lastIndexOf('？'));
+      if (cut > max * 0.4) cut += 1;
+      else cut = slice.lastIndexOf(' ') > max * 0.4 ? slice.lastIndexOf(' ') : max;
+      out.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) out.push(rest);
+    return out;
+  }
+
   // Speech engines spell some languages differently from Google Translate.
   const TTS_ALIASES = { iw: 'he', jw: 'jv', tl: 'fil', no: 'nb', 'mni-mtei': 'mni' };
 
@@ -112,5 +142,12 @@
     return hit ? hit[1] : (code || '');
   }
 
-  root.YTLT = { LANGUAGES, DEFAULTS, LINKS, langKey, resolveLang, sameLanguage, languageName, voiceScore };
+  function hasGoogleVoice(code) {
+    return GOOGLE_TTS.has(resolveLang(code));
+  }
+
+  root.YTLT = {
+    LANGUAGES, DEFAULTS, LINKS, GOOGLE_VOICE, UNSUPPORTED_PIPER,
+    langKey, resolveLang, sameLanguage, languageName, voiceScore, hasGoogleVoice, splitForSpeech
+  };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

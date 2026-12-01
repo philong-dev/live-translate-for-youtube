@@ -148,13 +148,18 @@ for (const [name, html] of Object.entries(scenes)) {
   const file = join(work, 'shots', `${name}.html`);
   writeFileSync(file, html);
   const [w, h] = name.startsWith('promo') ? [440, 280] : [1280, 800];
-  const png = join(out, `${name}.png`);
-  execFileSync(CHROME, [
-    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
-    '--allow-file-access-from-files', `--user-data-dir=${profile}`, '--no-first-run',
-    `--window-size=${w},${h}`, '--virtual-time-budget=5000', `--screenshot=${png}`,
-    pathToFileURL(file).href
-  ], { stdio: 'pipe' });
-  console.log('rendered', `store-assets/${name}.png`);
+  // Store images as PNG; the in-extension help page uses small WebP copies of the screenshots.
+  const targets = [join(out, `${name}.png`)];
+  if (/^screenshot-[123]-/.test(name)) targets.push(join(root, 'help', 'img', `${name}.webp`));
+  for (const target of targets) {
+    mkdirSync(dirname(target), { recursive: true });
+    execFileSync(CHROME, [
+      '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
+      '--allow-file-access-from-files', `--user-data-dir=${profile}`, '--no-first-run',
+      `--window-size=${w},${h}`, '--virtual-time-budget=5000', `--screenshot=${target}`,
+      pathToFileURL(file).href
+    ], { stdio: 'pipe' });
+    console.log('rendered', target.slice(root.length + 1).split('\\').join('/'));
+  }
 }
 rmSync(work, { recursive: true, force: true });

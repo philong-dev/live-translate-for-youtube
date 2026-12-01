@@ -1,5 +1,5 @@
 /* Popup: edit settings (saved to chrome.storage.sync, applied live) and show tab status. */
-const { DEFAULTS, LANGUAGES, resolveLang, languageName, langKey, voiceScore } = YTLT;
+const { DEFAULTS, LANGUAGES, resolveLang, languageName, langKey, voiceScore, hasGoogleVoice, GOOGLE_VOICE, UNSUPPORTED_PIPER } = YTLT;
 const $ = (id) => document.getElementById(id);
 
 const RANGES = {
@@ -19,22 +19,29 @@ async function fillVoices(s) {
     .map((v) => ({ v, score: voiceScore(v, s.targetLang) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || a.v.voiceName.localeCompare(b.v.voiceName));
+  const name = languageName(s.targetLang);
+  const google = hasGoogleVoice(s.targetLang);
   select.textContent = '';
-  if (!matching.length) {
-    select.add(new Option(`No ${languageName(s.targetLang)} voice installed`, ''));
+  if (!matching.length && !google) {
+    select.add(new Option(`No ${name} voice available`, ''));
     select.disabled = true;
     $('testVoice').disabled = true;
+    $('systemNote').textContent = `Chrome has no ${name} voice, so voice-over is silent for this language. ` +
+      'Subtitles still work. Microsoft Edge offers more voices.';
     return;
   }
   select.disabled = false;
   $('testVoice').disabled = false;
-  select.add(new Option('Automatic (best match)', ''));
+  if (matching.length) select.add(new Option('Automatic (best match)', ''));
   for (const { v } of matching) {
     const where = v.remote ? 'online' : 'on this PC';
     select.add(new Option(`${v.voiceName} · ${v.lang} · ${where}`, v.voiceName));
   }
+  if (google) select.add(new Option('Google voice · online', matching.length ? GOOGLE_VOICE : ''));
+  $('systemNote').textContent = matching.length ? '' : `Uses Google’s online voice for ${name}.`;
   const chosen = (s.voiceNames || {})[langKey(s.targetLang)] || '';
-  select.value = matching.some(({ v }) => v.voiceName === chosen) ? chosen : '';
+  const values = Array.from(select.options, (o) => o.value);
+  select.value = values.includes(chosen) ? chosen : '';
 }
 
 async function testVoice(s) {
@@ -97,10 +104,12 @@ const piperCall = (msg) => chrome.runtime.sendMessage({ type: 'ytlt:piper', ...m
 const titleCase = (s) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 const mb = (bytes) => Math.round(bytes / 1e6) + ' MB';
 
+let unsupportedVoices = new Set(UNSUPPORTED_PIPER); // + any found while downloading (saved locally)
+
 function voicesFor(lang) {
   const key = langKey(lang);
   return catalog
-    .filter((v) => langKey(v.family) === key)
+    .filter((v) => langKey(v.family) === key && !unsupportedVoices.has(v.key))
     .sort((a, b) => a.country.localeCompare(b.country) || (QUALITY[a.quality] ?? 9) - (QUALITY[b.quality] ?? 9) ||
       a.name.localeCompare(b.name));
 }
@@ -120,7 +129,7 @@ function fillPiper(s) {
   if (!catalog.length) {
     select.add(new Option('Couldn’t load the voice list (offline?)', ''));
   } else if (!list.length) {
-    select.add(new Option(`No neural voices for ${languageName(s.targetLang)} yet`, ''));
+    select.add(new Option(`No neural voices for ${languageName(s.targetLang)} yet. Use System voices`, ''));
   } else {
     select.add(new Option('Choose a voice…', ''));
     for (const v of list) {
@@ -185,6 +194,13 @@ async function downloadPiper(s) {
   downloading = '';
   $('piperProgress').hidden = true;
   if (res && res.ok) storedVoices = new Set(res.stored);
+  if (res && res.error === 'unsupported-phonemizer') {
+    unsupportedVoices.add(v.key);
+    chrome.storage.local.set({ piperUnsupported: [...unsupportedVoices] });
+    fillPiper(s);
+    $('piperNote').textContent = `${titleCase(v.name)} needs a pronunciation system this extension doesn’t include, so it was removed from the list. Please choose another voice.`;
+    return;
+  }
   fillPiper(s);
   if (!res || !res.ok) $('piperNote').textContent = `Download failed: ${(res && res.error) || 'unknown error'}`;
 }
@@ -231,9 +247,12 @@ chrome.runtime.onMessage.addListener((msg) => {
 
 async function initPiper(s) {
   $('piperVoice').add(new Option('Loading voices…', ''));
-  const [voices, stored] = await Promise.all([loadCatalog(), piperCall({ cmd: 'stored' })]);
+  const [voices, stored, local] = await Promise.all([
+    loadCatalog(), piperCall({ cmd: 'stored' }), chrome.storage.local.get('piperUnsupported')
+  ]);
   catalog = voices;
   storedVoices = new Set((stored && stored.stored) || []);
+  for (const key of (local && local.piperUnsupported) || []) unsupportedVoices.add(key);
   fillPiper(s);
 }
 
@@ -320,9 +339,10 @@ async function init() {
   });
   reflect(s);
 
-  for (const [id, url] of [['donateLink', YTLT.LINKS.donate], ['sourceLink', YTLT.LINKS.source]]) {
+  for (const [id, url] of [['donateLink', YTLT.LINKS.donate], ['sourceLink', YTLT.LINKS.source], ['thanksDonate', YTLT.LINKS.donate]]) {
     if (/^https:\/\//.test(url || '')) { $(id).href = url; $(id).hidden = false; }
   }
+  $('thanks').hidden = !/^https:\/\//.test(YTLT.LINKS.donate || '');
 
   chrome.commands.getAll((commands) => {
     const cmd = commands.find((c) => c.name === 'toggle-translation');
@@ -348,7 +368,7 @@ function describe(st) {
     const from = languageName(st.source) || 'Captions';
     if (st.passthrough) return ['ok', `Captions are already in ${to}.`];
     let text = `${from}${st.auto ? ' (auto-generated)' : ''} → ${to} · ${st.translated}/${st.total} lines ready`;
-    if (st.voice && st.voiceMissing) text += ` · No ${to} voice installed for voice-over`;
+    if (st.voice && st.voiceMissing) text += ` · No ${to} voice in Chrome, so voice-over is silent (Edge has more voices)`;
     if (st.voice && st.voiceFallback === 'not-downloaded') text += ' · Neural voice not downloaded yet, using the system voice';
     else if (st.voice && st.voiceFallback) text += ` · Neural voice problem (${st.voiceFallback}), using the system voice`;
     return ['ok', text];

@@ -66,6 +66,7 @@
             <select id="voiceName"></select>
             <button type="button" id="testVoice" title="Play a sample with this voice">▶ Test</button>
           </div>
+          <p class="hint" id="systemNote"></p>
         </div>
 
         <div class="field" id="piperBox" hidden>
@@ -105,10 +106,15 @@
   <footer>
     <span>Toggle: <kbd id="shortcut">Alt+T</kbd></span>
     <span class="links">
+      <a id="helpLink" href="../help/help.html" target="_blank">Help</a>
       <a id="sourceLink" target="_blank" rel="noopener" hidden>Source</a>
       <a id="donateLink" class="donate" target="_blank" rel="noopener" hidden>☕ Support</a>
     </span>
   </footer>
+  <p class="thanks" id="thanks" hidden>
+    If you like this extension and find it helpful, please consider
+    <a id="thanksDonate" target="_blank" rel="noopener">donating</a> if you can. Thank you and enjoy!
+  </p>
   <p class="credit">Free &amp; open source · Translations by Google Translate · Not affiliated with YouTube</p>
 
   <script src="../shared/config.js"></script>

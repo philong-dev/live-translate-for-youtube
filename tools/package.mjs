@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const INCLUDE = ['manifest.json', 'background.js', 'LICENSE', 'content', 'popup', 'shared', 'offscreen', 'icons', 'vendor'];
+const INCLUDE = ['manifest.json', 'background.js', 'LICENSE', 'content', 'popup', 'shared', 'offscreen', 'icons', 'vendor', 'help'];
 
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 
@@ -29,6 +29,8 @@ const referenced = [
   ...Object.values(manifest.action.default_icon),
   ...manifest.content_scripts.flatMap((c) => [...(c.js || []), ...(c.css || [])]),
   'offscreen/offscreen.html', 'offscreen/offscreen.js', 'offscreen/piper-worker.js',
+  'help/help.html', 'help/help.js', 'help/help.css',
+  'help/img/screenshot-1-dual-subtitles.webp', 'help/img/screenshot-2-settings.webp', 'help/img/screenshot-3-voice-over.webp',
   'vendor/ort/ort-wasm-simd-threaded.wasm', 'vendor/piper/piper_phonemize.wasm', 'vendor/piper/piper_phonemize.data'
 ];
 const missing = referenced.filter((f) => !files.includes(f));

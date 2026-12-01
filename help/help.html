@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live Translate for YouTube — Help</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../icons/icon128.png" alt="" width="56" height="56">
+    <div>
+      <h1>Live Translate for YouTube</h1>
+      <p>Watch any YouTube video in your language.</p>
+    </div>
+  </header>
+
+  <section class="welcome" id="welcome" hidden>
+    <h2>🎉 Thanks for installing!</h2>
+    <p>Here’s how to get started. You can open this page again anytime with <strong>Help</strong> in the extension’s window.</p>
+  </section>
+
+  <main>
+    <section>
+      <h2>Get started in 3 steps</h2>
+      <ol class="steps">
+        <li>
+          <strong>Pin the extension.</strong> Click the puzzle-piece icon 🧩 at the top right of Chrome and
+          the pin next to <em>Live Translate for YouTube</em>, so its icon is always visible.
+        </li>
+        <li>
+          <strong>Open a YouTube video that has captions</strong>. Auto-generated captions work too.
+          Already had YouTube open? Refresh that tab once.
+        </li>
+        <li>
+          <strong>Click the extension icon and choose your language</strong> under <em>Translate captions to</em>.
+          Captions turn on by themselves and the translation appears inside the player.
+        </li>
+      </ol>
+      <figure>
+        <img src="img/screenshot-1-dual-subtitles.webp" alt="A video with the original caption and its translation underneath" loading="lazy">
+      </figure>
+    </section>
+
+    <section>
+      <h2>Settings</h2>
+      <ul class="plain">
+        <li><strong>Show:</strong> <em>Original + translation</em> shows both lines, which is great for learning. <em>Translation only</em> shows just your language.</li>
+        <li><strong>Text size</strong> and <strong>Height above bottom</strong> move and resize the subtitles.</li>
+        <li><strong>On/off:</strong> the switch at the top of the window, or press <kbd id="shortcut">Alt+T</kbd>. You can change the shortcut at <code>chrome://extensions/shortcuts</code>.</li>
+        <li>The <strong>CC</strong> button on the player shows or hides the translated subtitles too.</li>
+      </ul>
+      <figure>
+        <img src="img/screenshot-2-settings.webp" alt="The extension window with language, display and size settings" loading="lazy">
+      </figure>
+    </section>
+
+    <section>
+      <h2>Voice-over (optional)</h2>
+      <p>Tick <strong>Voice-over</strong> to hear each translated line read aloud while the video plays more quietly underneath.</p>
+      <ul class="plain">
+        <li><strong>System voices</strong> are the voices built into Chrome and Windows. Some languages use <strong>Google’s online voice</strong> instead.</li>
+        <li><strong>Neural · offline</strong> voices sound more natural and run on your own computer. Pick one, click <strong>Download</strong> once (30–140 MB), then <strong>▶ Test</strong>. Some neural voices contain hundreds of speakers: try different <em>Speaker</em> numbers or 🎲 <em>Random</em>.</li>
+        <li><strong>Original audio while speaking</strong> sets how quiet the video gets. <strong>Voice speed</strong> and <strong>Max speed for long lines</strong> control how fast it talks.</li>
+      </ul>
+      <figure>
+        <img src="img/screenshot-3-voice-over.webp" alt="Voice-over settings with a neural voice selected" loading="lazy">
+      </figure>
+    </section>
+
+    <section>
+      <h2>Questions &amp; problems</h2>
+
+      <details>
+        <summary>No translated subtitles appear</summary>
+        <ul>
+          <li>Make sure the video <strong>has captions</strong>: the <strong>CC</strong> button on the player must be available. Videos without any captions can’t be translated.</li>
+          <li>Press <strong>CC</strong> on the player. If it’s off, the translation is hidden too.</li>
+          <li>If YouTube was already open when you installed the extension, <strong>refresh the tab</strong>.</li>
+          <li>Check that the switch at the top of the extension’s window is <strong>on</strong>.</li>
+          <li>Subtitles are hidden while an <strong>ad</strong> plays and come back afterwards.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>The extension window says something I don’t understand</summary>
+        <p>The coloured line at the top of the window tells you what’s happening, for example how many lines are already translated, or that captions are off. A green dot means everything works.</p>
+      </details>
+
+      <details>
+        <summary>There’s no voice for my language</summary>
+        <p>About 70 of the 133 languages have a free voice in Chrome: built-in voices, neural voices or Google’s online voice. For the others, voice-over stays silent but <strong>subtitles still work</strong>.</p>
+        <p>Microsoft <strong>Edge</strong> has many more voices, and this extension works in Edge too. On Windows you can also add voices in <em>Settings → Time &amp; language → Speech</em>.</p>
+      </details>
+
+      <details>
+        <summary>The voice talks too fast or cuts in</summary>
+        <p>Lower <strong>Max speed for long lines</strong>. The voice then finishes long lines instead of rushing, and the next line waits a moment. You can also lower <strong>Voice speed</strong>.</p>
+      </details>
+
+      <details>
+        <summary>What is the neural voice download?</summary>
+        <p>Neural voices are files from the open-source <a href="https://github.com/rhasspy/piper" target="_blank" rel="noopener">Piper</a> project, downloaded once from Hugging Face and stored inside the extension. Speech is then generated on your computer, offline. Remove a voice with <strong>Delete</strong> in the extension’s window.</p>
+      </details>
+
+      <details>
+        <summary>Does it work on live streams, Shorts and embedded videos?</summary>
+        <p>Live streams: yes, it translates the captions as they appear. Embedded YouTube players on other websites work too. Shorts usually don’t have captions.</p>
+      </details>
+
+      <details>
+        <summary>What data does it use?</summary>
+        <p>No accounts, no tracking, no ads. The caption text of the video you watch is sent to Google Translate to translate it, and to Google’s online voice if that voice is used. Neural voices run on your computer. Your settings stay in Chrome. <a id="privacyLink" target="_blank" rel="noopener">Read the full privacy policy</a>.</p>
+      </details>
+
+      <details>
+        <summary>Is it free?</summary>
+        <p>Yes, completely free and open source, with no ads. <span class="donate-text" hidden>If you like this extension and find it helpful, please consider <a class="donate-link" target="_blank" rel="noopener">donating</a> if you can. Thank you and enjoy!</span></p>
+      </details>
+
+      <details>
+        <summary>Something else is wrong</summary>
+        <p>Please <a id="issuesLink" target="_blank" rel="noopener">report it on GitHub</a> with the video link and what you expected to happen.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <p class="donate-text" hidden>If you like this extension and find it helpful, please consider
+      <a class="donate-link" target="_blank" rel="noopener">donating</a> if you can. Thank you and enjoy! ☕</p>
+    <p class="small">Free &amp; open source (GPL-3.0) · Translations by Google Translate · Not affiliated with YouTube or Google</p>
+  </footer>
+
+  <script src="../shared/config.js"></script>
+  <script src="help.js"></script>
+</body>
+</html>

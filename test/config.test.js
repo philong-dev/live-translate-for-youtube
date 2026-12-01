@@ -35,6 +35,31 @@ test('voiceScore matches speech voices to translation languages', () => {
   assert.equal(voiceScore({ voiceName: 'x' }, 'en'), 0);
 });
 
+test('Google online voice list and unsupported neural voices', () => {
+  const { hasGoogleVoice, UNSUPPORTED_PIPER, GOOGLE_VOICE } = globalThis.YTLT;
+  assert.ok(hasGoogleVoice('am'));      // Amharic: no neural/Chrome voice, Google has one
+  assert.ok(hasGoogleVoice('he'));      // alias of iw
+  assert.ok(hasGoogleVoice('zh-Hant')); // -> zh-TW
+  assert.ok(!hasGoogleVoice('zu'));     // Zulu: no free voice
+  assert.ok(!hasGoogleVoice(''));
+  assert.ok(UNSUPPORTED_PIPER.has('ja_JP-hi_fi_captain-medium'));
+  assert.equal(typeof GOOGLE_VOICE, 'string');
+});
+
+test('splitForSpeech keeps pieces short and loses no words', () => {
+  const { splitForSpeech } = globalThis.YTLT;
+  assert.deepEqual(splitForSpeech('Short line.'), ['Short line.']);
+  assert.deepEqual(splitForSpeech('   '), []);
+  const long = 'This is the first sentence of a long caption line. ' + 'And then it keeps going with many more words '.repeat(6) + 'until the end.';
+  const parts = splitForSpeech(long, 120);
+  assert.ok(parts.length >= 2);
+  for (const p of parts) assert.ok(p.length <= 120, p);
+  assert.equal(parts.join(' ').replace(/\s+/g, ' '), long.replace(/\s+/g, ' ').trim());
+  assert.ok(parts[0].endsWith('.'), 'prefers a sentence break');
+  const cjk = '这是一个很长的句子没有空格'.repeat(30);
+  for (const p of splitForSpeech(cjk, 100)) assert.ok(p.length <= 100);
+});
+
 test('language list is unique and named', () => {
   const keys = LANGUAGES.map(([c]) => langKey(c));
   assert.equal(new Set(keys).size, keys.length);

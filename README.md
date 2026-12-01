@@ -88,8 +88,8 @@ donation and source links in `shared/config.js` (`LINKS`); the popup shows them 
 
 ## Support
 
-The extension is free. If it helps you, you can support development on
-[Ko-fi](https://ko-fi.com/philong11145) ☕.
+The extension is free. If you like this extension and find it helpful, please consider
+[donating on Ko-fi](https://ko-fi.com/philong11145) ☕ if you can. Thank you and enjoy!
 
 ## License
 

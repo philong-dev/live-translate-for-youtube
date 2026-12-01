@@ -23,8 +23,12 @@ function loadBackground(voices = [], spoken = [], offscreen = null) {
     storage: { sync: { get: async () => ({}), set: async () => {} } },
     i18n: { getUILanguage: () => 'de-DE' },
     tts: { getVoices: (cb) => cb(voices), speak: (text, opts) => spoken.push({ text, ...opts }), stop: () => {} },
-    tabs: { sendMessage: async (...args) => { (chrome.tabs.sent ||= []).push(args); } }
+    tabs: {
+      sendMessage: async (...args) => { (chrome.tabs.sent ||= []).push(args); },
+      create: (opts) => { (chrome.tabs.created ||= []).push(opts.url); }
+    }
   };
+  chrome.runtime.getURL = (p) => 'chrome-extension://test-ext/' + p;
   const ctx = vm.createContext({ chrome, fetch, URLSearchParams, console, setTimeout, clearTimeout });
   ctx.self = ctx;
   ctx.globalThis = ctx;
@@ -34,8 +38,16 @@ function loadBackground(voices = [], spoken = [], offscreen = null) {
     const keepOpen = listeners.message(msg, { id: 'test-ext', ...sender }, resolve);
     if (keepOpen !== true) resolve(undefined);
   });
-  return { send, chrome };
+  return { send, chrome, listeners };
 }
+
+test('the help page opens once on first install, not on updates', async () => {
+  const { chrome, listeners } = loadBackground();
+  await listeners.installed({ reason: 'update' });
+  assert.equal((chrome.tabs.created || []).length, 0);
+  await listeners.installed({ reason: 'install' });
+  assert.deepEqual(chrome.tabs.created, ['chrome-extension://test-ext/help/help.html?welcome=1']);
+});
 
 const PIPER = { key: 'en_GB-vctk-medium', model: 'en/en_GB/vctk/medium/en_GB-vctk-medium.onnx',
   config: 'en/en_GB/vctk/medium/en_GB-vctk-medium.onnx.json', speaker: 12 };
@@ -64,6 +76,35 @@ test('a neural voice that is not downloaded falls back to a system voice', async
   assert.equal(res.ok, true);
   assert.equal(res.fallback, 'not-downloaded');
   assert.equal(spoken[0].voiceName, 'Google US English');
+});
+
+test('no system voice: Google online voice is used where it exists, else "no-voice"', async () => {
+  const toOffscreen = [];
+  const { send } = loadBackground([{ voiceName: 'Google US English', lang: 'en-US' }], [],
+    (msg) => { toOffscreen.push(msg); return { ok: true }; });
+  const am = await send({ type: 'ytlt:speak', id: 1, text: 'ሰላም', lang: 'am', rate: 1.3 }, { tab: { id: 5 }, frameId: 0 });
+  assert.deepEqual({ ...am }, { ok: true, engine: 'google' });
+  const item = toOffscreen.find((m) => m.cmd === 'speak').item;
+  assert.equal(item.engine, 'google');
+  assert.equal(item.lang, 'am');
+  assert.equal(item.extraSpeed, 1.3);
+  assert.equal(item.tabId, 5);
+  const zu = await send({ type: 'ytlt:speak', id: 2, text: 'Sawubona', lang: 'zu', rate: 1 });
+  assert.deepEqual({ ...zu }, { ok: false, error: 'no-voice' });
+});
+
+test('choosing the Google voice skips system voices', async () => {
+  const spoken = [];
+  const toOffscreen = [];
+  const { send } = loadBackground([{ voiceName: 'Google US English', lang: 'en-US' }], spoken,
+    (msg) => { toOffscreen.push(msg); return { ok: true }; });
+  const res = await send({ type: 'ytlt:speak', id: 3, text: 'hello', lang: 'en', rate: 1, voiceName: '__google__' });
+  assert.equal(res.engine, 'google');
+  assert.equal(spoken.length, 0);
+  // ...while the default still uses the system voice
+  const sys = await send({ type: 'ytlt:speak', id: 4, text: 'hello', lang: 'en', rate: 1 });
+  assert.equal(sys.ok, true);
+  assert.equal(spoken.length, 1);
 });
 
 test('engine "finished" events are forwarded to the right tab and frame', async () => {
@@ -123,6 +164,7 @@ test('voice-over uses the chosen voice, else the best match, and passes enqueue'
 
 test('voice-over reports a missing voice instead of failing', async () => {
   const { send } = loadBackground();
-  const res = await send({ type: 'ytlt:speak', id: 1, text: 'hallo', lang: 'de', rate: 1 });
+  // Zulu: no system voice and no Google voice
+  const res = await send({ type: 'ytlt:speak', id: 1, text: 'Sawubona', lang: 'zu', rate: 1 });
   assert.deepEqual({ ...res }, { ok: false, error: 'no-voice' });
 });

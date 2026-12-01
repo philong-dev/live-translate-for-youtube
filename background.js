@@ -6,10 +6,14 @@ const { DEFAULTS, resolveLang } = self.YTLT;
 // ---------------------------------------------------------------------------
 // Setup + keyboard shortcut
 // ---------------------------------------------------------------------------
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async (details) => {
   const { targetLang } = await chrome.storage.sync.get('targetLang');
   if (!targetLang) {
     await chrome.storage.sync.set({ targetLang: resolveLang(chrome.i18n.getUILanguage()) || 'en' });
+  }
+  // First install only (not updates): show the welcome / how-to page once.
+  if (details && details.reason === 'install') {
+    chrome.tabs.create({ url: chrome.runtime.getURL('help/help.html?welcome=1') });
   }
 });
 
@@ -201,8 +205,39 @@ async function speak(msg, sender) {
   } else if (!msg.enqueue && await hasOffscreen()) {
     toOffscreen({ cmd: 'stop' }).catch(() => {});
   }
-  const result = await speakSystem(msg, sender);
-  return fallback && result.ok ? { ...result, fallback } : result;
+  const withFallback = (r) => (fallback && r.ok ? { ...r, fallback } : r);
+
+  // A system voice, unless the user picked Google's online voice.
+  if (msg.voiceName !== self.YTLT.GOOGLE_VOICE) {
+    const result = await speakSystem(msg, sender);
+    if (result.ok || result.error !== 'no-voice') return withFallback(result);
+  }
+
+  // Google Translate's online voice covers many languages without a local voice.
+  if (self.YTLT.hasGoogleVoice(msg.lang)) {
+    if (!msg.enqueue) chrome.tts.stop();
+    const res = await toOffscreen({ cmd: 'speak', item: googleItem(msg, sender) }).catch((e) => ({ ok: false, error: String(e) }));
+    if (res && res.ok) return withFallback({ ok: true, engine: 'google' });
+    return { ok: false, error: (res && res.error) || 'google-tts' };
+  }
+  return { ok: false, error: 'no-voice' };
+}
+
+function googleItem(msg, sender) {
+  const lang = self.YTLT.resolveLang(msg.lang) || 'en';
+  return {
+    id: msg.id,
+    text: String(msg.text || ''),
+    engine: 'google',
+    lang,
+    voice: { key: 'google:' + lang },
+    speaker: 0,
+    baseRate: 1,
+    extraSpeed: Math.min(2.5, Math.max(0.5, Number(msg.rate) || 1)), // played faster, same pitch
+    enqueue: !!msg.enqueue,
+    tabId: sender.tab ? sender.tab.id : null,
+    frameId: sender.frameId
+  };
 }
 
 async function speakSystem(msg, sender) {

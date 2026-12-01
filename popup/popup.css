@@ -194,6 +194,10 @@ footer { align-items: center; }
 .links a:hover { color: var(--text); text-decoration: underline; }
 .links a.donate { color: var(--accent); }
 .links a[hidden] { display: none; }
+.thanks { margin: 0; padding: 0 16px 8px; color: var(--muted); font-size: 12px; line-height: 1.45; text-align: center; }
+.thanks[hidden] { display: none; }
+.thanks a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.thanks a:hover { text-decoration: underline; }
 .credit { margin: 0; padding: 0 16px 12px; color: var(--muted); font-size: 11px; text-align: center; }
 
 kbd {
