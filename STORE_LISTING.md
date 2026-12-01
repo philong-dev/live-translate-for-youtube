@@ -41,7 +41,7 @@ Upload: `dist/live-translate-for-youtube-<version>.zip` (build it with `node too
 >
 > FREE AND OPEN SOURCE
 > This extension is free and open source (GPL-3.0). If it helps you, you can support development
-> with a donation: <donation link>. Source code: https://github.com/philong-dev/live-translate-for-youtube
+> with a donation: https://ko-fi.com/philong11145. Source code: https://github.com/philong-dev/live-translate-for-youtube
 >
 > Not affiliated with or endorsed by YouTube or Google.
 
@@ -81,7 +81,7 @@ Then certify all three:
 
 ## Before submitting
 
-- [ ] Set `LINKS.donate` in `shared/config.js` (source link is done)
+- [x] Donation link (Ko-fi) and source link set in `shared/config.js`
 - [x] Source published: https://github.com/philong-dev/live-translate-for-youtube
 - [ ] Bump `version` in `manifest.json` for every new upload
 - [ ] `node --test test/*.test.js`, then `node tools/package.mjs`

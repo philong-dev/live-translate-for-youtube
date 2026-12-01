@@ -86,6 +86,11 @@ Listing text, permission justifications and the privacy answers are in
 [STORE_LISTING.md](STORE_LISTING.md). The privacy policy is [PRIVACY.md](PRIVACY.md). Set the
 donation and source links in `shared/config.js` (`LINKS`); the popup shows them once they're set.
 
+## Support
+
+The extension is free. If it helps you, you can support development on
+[Ko-fi](https://ko-fi.com/philong11145) ☕.
+
 ## License
 
 GPL-3.0 (see [LICENSE](LICENSE)). The bundled espeak-ng phonemizer is GPL-3.0, so the whole

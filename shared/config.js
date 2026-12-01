@@ -59,7 +59,7 @@
 
   // Links shown in the popup footer (hidden while empty).
   const LINKS = {
-    donate: '',   // e.g. https://ko-fi.com/yourname
+    donate: 'https://ko-fi.com/philong11145',
     source: 'https://github.com/philong-dev/live-translate-for-youtube'
   };
 
