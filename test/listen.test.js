@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 require('../content/listen.js');
 require('../shared/config.js');
-const { findCut, hasSpeech, isSilent, cleanText } = globalThis.YTLTListen;
+const { findCut, hasSpeech, isSilent, endsQuiet, quietBetween, cleanText } = globalThis.YTLTListen;
 
 const RATE = 16000;
 
@@ -54,6 +54,20 @@ test('speech detection', () => {
   assert.strictEqual(hasSpeech(audio([[1500, 0.2], [500, 0]]), RATE), true);
   assert.strictEqual(isSilent(audio([[3000, 0.001]]), RATE), true);
   assert.strictEqual(isSilent(audio([[3000, 0.2]]), RATE), false);
+});
+
+test('endsQuiet notices a pause at the end', () => {
+  assert.strictEqual(endsQuiet(audio([[1500, 0.3], [250, 0]]), RATE), true);
+  assert.strictEqual(endsQuiet(audio([[1500, 0.3]]), RATE), false);
+  assert.strictEqual(endsQuiet(audio([[1000, 0.3], [400, 0], [600, 0.3]]), RATE), false);
+});
+
+test('quietBetween: only quiet between two points', () => {
+  const a = audio([[1500, 0.3], [400, 0], [1000, 0.3]]);
+  const s = (ms) => Math.round((ms * RATE) / 1000);
+  assert.strictEqual(quietBetween(a, RATE, s(1520), s(1880)), true);
+  assert.strictEqual(quietBetween(a, RATE, s(1200), s(1700)), false);
+  assert.strictEqual(quietBetween(a, RATE, s(1700), s(2100)), false);
 });
 
 test('cleanText removes Whisper noise and stock phrases', () => {

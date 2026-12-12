@@ -120,6 +120,14 @@ try {
   if (offT) await attach(offT.targetId);
   const workers = async () => (await targets()).filter((t) => t.type === 'worker');
   setTimeout(async () => { for (const w of await workers()) await attach(w.targetId).catch(() => {}); }, 1500);
+  if (process.argv.includes('--piper')) {
+    const piper = { key: 'en_GB-southern_english_female-low', model: 'en/en_GB/southern_english_female/low/en_GB-southern_english_female-low.onnx',
+      config: 'en/en_GB/southern_english_female/low/en_GB-southern_english_female-low.onnx.json', speakers: 1, speaker: 0 };
+    const tp = Date.now();
+    const r = await evaluate(sw, `toOffscreen({ cmd: 'download', voice: ${JSON.stringify(piper)} })`);
+    console.log('neural voice:', r && r.ok, ((Date.now() - tp) / 1000).toFixed(1) + ' s');
+    await evaluate(sw, `chrome.storage.sync.set({ voiceEngine: 'piper', piperVoices: { en: ${JSON.stringify(piper)} } })`);
+  }
   const t0 = Date.now();
   const loaded = await evaluate(sw, `toOffscreen({ cmd: 'listen-load', model: '${model}', device: 'wasm' })`);
   console.log(`model ${model}: ${JSON.stringify(loaded)} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);

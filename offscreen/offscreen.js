@@ -161,6 +161,7 @@ async function playNext() {
   };
   audio.onended = () => finish('end');
   audio.onerror = () => finish('error');
+  audio.onplaying = () => { if (!item.started) { item.started = true; emit(item, 'start'); } };
   audio.play().catch(() => finish('error'));
 }
 

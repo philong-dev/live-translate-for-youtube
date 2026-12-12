@@ -63,7 +63,7 @@
   };
 
   // Voice-over
-  const voice = { id: 0, spokenIdx: -1, pending: new Set(), ducked: false, saved: 1, duckedTo: -1,
+  const voice = { id: 0, lines: new Map(), spokenIdx: -1, pending: new Set(), ducked: false, saved: 1, duckedTo: -1,
     releaseTimer: 0, safetyTimer: 0, missing: false, fallback: '' };
 
   // ---------------------------------------------------------------------------
@@ -330,6 +330,7 @@
     listen.lines = [];
     listen.total = 0;
     listen.interim = null;
+    listen.inflight = null;
     listen.interimLen = 0;
     listen.shown = -1;
     listen.next = 0;
@@ -354,7 +355,8 @@
     if (!listen.tap.attach(video)) { listen.error = 'Can\'t hear this video: ' + listen.tap.error; return; }
     if (listen.model !== settings.listenModel || (listen.state !== 'ready' && listen.state !== 'checking' &&
         Date.now() - listen.checkedAt > 5000)) checkListenModel();
-    if (listen.state !== 'ready' || listen.busy || isAdShowing()) return;
+    if (listen.state !== 'ready' || isAdShowing()) return;
+    if (listen.busy && !(listen.inflight && listen.inflight.interim)) return;
 
     const now = video.currentTime * 1000;
     const speed = video.playbackRate || 1;
@@ -368,32 +370,54 @@
     if (!flush && pcm.length < rate * 1.2) return;
     if (!flush && pcm.length > rate * 3 && Listen.isSilent(pcm, rate)) { listen.cursor = now - 300; return; }
     const cut = flush ? pcm.length : Listen.findCut(pcm, rate);
-    if (cut <= 0) {
-      // Mid-sentence: show what has been said so far, refreshed as more is said.
-      const step = Math.min(1.2, Math.max(0.4, ((listen.ms || 800) / 1000) * 1.2));
-      if (pcm.length - listen.interimLen >= rate * step && Listen.hasSpeech(pcm, rate)) {
-        listen.interimLen = pcm.length;
-        transcribe(pcm, listen.cursor, now, true);
+    const start = listen.cursor;
+    // A live-text run that heard everything up to `cut` (only quiet between) can serve as the final line:
+    // no second run, so the line and its voice come sooner.
+    const covers = (x) => x && x.start === start && Listen.quietBetween(pcm, rate, x.len, cut);
+
+    if (listen.busy) {
+      const f = listen.inflight;
+      if (cut > 0 && covers(f)) {
+        f.finalEnd = start + (cut / rate) * 1000 * speed;
+        listen.cursor = f.finalEnd;
+        listen.interimLen = 0;
       }
       return;
     }
-    const start = listen.cursor;
+
+    if (cut <= 0) {
+      // Mid-sentence: show what has been said so far, refreshed as more is said. When the speaker
+      // starts pausing, refresh at once: that run hears the whole sentence and usually becomes the final line.
+      const step = Math.min(1.2, Math.max(0.4, ((listen.ms || 800) / 1000) * 1.2));
+      const grown = pcm.length - listen.interimLen;
+      const pausing = grown >= rate * 0.15 && Listen.endsQuiet(pcm, rate);
+      if ((grown >= rate * step || pausing) && Listen.hasSpeech(pcm, rate)) {
+        listen.interimLen = pcm.length;
+        transcribe(pcm, start, now, true);
+      }
+      return;
+    }
     const end = start + (cut / rate) * 1000 * speed;
     listen.cursor = end;
     listen.interimLen = 0;
+    if (covers(listen.interim)) { finalizeLine(start, end, listen.interim.text, now); return; }
     const piece = pcm.subarray(0, cut);
     if (Listen.hasSpeech(piece, rate)) transcribe(piece, start, end);
   }
 
   async function transcribe(pcm, start, end, interim) {
+    const sentAt = video ? video.currentTime * 1000 : 0;
     const gen = listen.gen;
     listen.busy = true;
+    const job = { start, len: pcm.length, interim: !!interim, finalEnd: null };
+    listen.inflight = job;
     const res = await send({
       type: 'ytlt:listen', cmd: 'transcribe', model: settings.listenModel, device: settings.listenDevice,
       pcm: Audio16.encodePcm(pcm), language: whisperLang(settings.listenLang)
     });
     if (gen !== listen.gen) return;
     listen.busy = false;
+    listen.inflight = null;
     if (!res || !res.ok) { listen.error = (res && res.error) || 'Speech recognition failed'; return; }
     listen.error = '';
     listen.ms = res.ms || 0;
@@ -403,9 +427,12 @@
     const text = Listen.cleanText(res.text);
     const prev = listen.interim && listen.interim.start === start ? listen.interim : null;
 
+    // The sentence ended while this live-text run was going, and the run heard all of it.
+    if (job.finalEnd != null) { finalizeLine(start, job.finalEnd, text, sentAt); return; }
+
     if (interim) {
       if (listen.cursor !== start || !text) return; // the sentence was finished meanwhile, or nothing yet
-      const line = { start, end, text, trans: prev ? prev.trans : '', interim: true, lagged: !!(prev && prev.lagged) };
+      const line = { start, end, len: pcm.length, text, trans: prev ? prev.trans : '', interim: true, lagged: !!(prev && prev.lagged) };
       listen.interim = line;
       noteLag(line);
       translateListen(line);
@@ -413,9 +440,16 @@
       return;
     }
 
+    finalizeLine(start, end, text, sentAt);
+  }
+
+  /** A finished line: replaces the live text for the same sentence, then is translated (and spoken). */
+  function finalizeLine(start, end, text, sentAt) {
+    const prev = listen.interim && listen.interim.start === start ? listen.interim : null;
     if (prev) listen.interim = null;
     if (!text) { if (prev) render(); return; }
-    const line = { start, end, text, trans: '', at: Date.now(), spoken: false, lagged: !!(prev && prev.lagged) };
+    const line = { start, end, text, trans: '', at: Date.now(), spoken: false, lagged: !!(prev && prev.lagged),
+      t: { sent: sentAt, final: video ? video.currentTime * 1000 : 0 } };
     listen.lines.push(line);
     listen.total = (listen.total || 0) + 1;
     if (listen.lines.length > 60) { listen.lines.shift(); listen.next = Math.max(0, listen.next - 1); }
@@ -442,13 +476,24 @@
         if (listen.transCache.size > 300) listen.transCache.delete(listen.transCache.keys().next().value);
       }
     }
-    if (line.interim) { if (listen.interim === line) render(); return; } // live text is never spoken
+    if (line.interim) {
+      if (listen.interim === line) render();
+      // Live text is never spoken, but a neural voice can already make its audio: when the final line
+      // reads the same (usual), the voice starts at once.
+      const piper = settings.voice && currentPiper();
+      if (piper && listen.interim === line && line.trans && line.trans !== line.prepared) {
+        line.prepared = line.trans;
+        send({ type: 'ytlt:prepare', text: line.trans, lang: settings.targetLang, baseRate: Number(settings.voiceRate) || 1, piper });
+      }
+      return;
+    }
     if (listen.lines[listen.shown] === line) render();
     // Speak it only while it is the newest line; older ones are already out of date.
     if (listen.lines[listen.lines.length - 1] === line && !line.spoken) {
       line.spoken = true;
+      if (line.t) line.t.speak = video ? video.currentTime * 1000 : 0;
       if (settings.voice && video && !video.paused) {
-        speakText(line.trans, Math.max(1200, (line.end - line.start) / (video.playbackRate || 1)), null);
+        speakText(line.trans, Math.max(1200, (line.end - line.start) / (video.playbackRate || 1)), null, line);
       }
     }
   }
@@ -462,10 +507,26 @@
     lags.push([t - line.start, t - line.end]);
     if (lags.length > 20) lags.shift();
   }
+  const voiceLags = [];
+  const steps = []; // [wait before final run, final run, translate, voice start] per line
+  function noteVoiceLag(line) {
+    if (!video || !line) return;
+    const now = video.currentTime * 1000;
+    voiceLags.push(now - line.end); // from the end of the spoken sentence to our voice starting
+    if (line.t) {
+      const t = line.t;
+      steps.push([t.sent - line.end, t.final - t.sent, (t.speak || now) - t.final, now - (t.speak || now)]);
+      if (steps.length > 20) steps.shift();
+    }
+    if (voiceLags.length > 20) voiceLags.shift();
+  }
   function lagSummary() {
     if (!lags.length) return null;
     const avg = (k) => Math.round(lags.reduce((n, l) => n + l[k], 0) / lags.length);
-    return { fromFirstWord: avg(0), fromLastWord: avg(1), n: lags.length };
+    const voiceAfterSentence = voiceLags.length ? Math.round(voiceLags.reduce((a, b) => a + b, 0) / voiceLags.length) : null;
+    const step = (k) => (steps.length ? Math.round(steps.reduce((n, x) => n + x[k], 0) / steps.length) : null);
+    return { fromFirstWord: avg(0), fromLastWord: avg(1), n: lags.length, voiceAfterSentence, voiceN: voiceLags.length,
+      voiceSteps: { waitForFinalRun: step(0), finalRun: step(1), translate: step(2), voiceStart: step(3) } };
   }
 
   /** Which listened line to show now. Lines are shown in order, each for about as long as it took
@@ -658,9 +719,11 @@
   }
 
   /** Read `text` aloud within about `remaining` ms; `nextText` (neural voices) is prepared meanwhile. */
-  function speakText(text, remaining, nextText) {
+  function speakText(text, remaining, nextText, line) {
     // Speed up for long lines, but never past the user's maximum.
     const natural = estimateSpeechMs(text);
+    // Still reading the previous line: this one waits, so read it faster to catch up.
+    if (voice.pending.size) remaining *= 0.7;
     const base = Number(settings.voiceRate) || 1;
     const maxRate = Math.max(base, Number(settings.voiceMaxRate) || 1.4);
     const rate = Math.min(maxRate, Math.max(base, natural / Math.max(remaining, 700)));
@@ -669,6 +732,8 @@
     const enqueue = voice.pending.size === 1;
     if (!enqueue) voice.pending.clear();
     const id = ++voice.id;
+    if (line) voice.lines.set(id, line);
+    if (voice.lines.size > 20) voice.lines.delete(voice.lines.keys().next().value);
     voice.pending.add(id);
     duck();
     clearTimeout(voice.safetyTimer);
@@ -725,6 +790,7 @@
     listen.busy = false;
     listen.cursor = null;
     listen.interim = null;
+    listen.inflight = null;
     listen.interimLen = 0;
   };
   const onPause = () => { stopVoice(false); voice.spokenIdx = -1; };
@@ -835,6 +901,7 @@
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || !alive) return;
     if (msg.type === 'ytlt:ttsDone') {
+      if (msg.reason === 'start') { noteVoiceLag(voice.lines.get(msg.id)); return; }
       if (voice.pending.delete(msg.id) && !voice.pending.size) unduck(false);
       return;
     }

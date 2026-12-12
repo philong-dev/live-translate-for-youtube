@@ -252,7 +252,7 @@ async function speakSystem(msg, sender) {
     rate,
     enqueue: !!msg.enqueue, // true: let the current line finish first
     onEvent: (event) => {
-      if (!['end', 'interrupted', 'cancelled', 'error'].includes(event.type) || tabId == null) return;
+      if (!['start', 'end', 'interrupted', 'cancelled', 'error'].includes(event.type) || tabId == null) return;
       chrome.tabs.sendMessage(tabId, { type: 'ytlt:ttsDone', id: msg.id, reason: event.type }, { frameId })
         .catch(() => {});
     }

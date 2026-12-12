@@ -73,6 +73,27 @@
     return active / levels.length >= 0.12;
   }
 
+  /** True if the last `ms` of `pcm` are quiet compared with the rest (the speaker is pausing). */
+  function endsQuiet(pcm, rate, ms = 160) {
+    const levels = frameLevels(pcm, rate);
+    const n = Math.max(1, Math.round(ms / FRAME_MS));
+    if (levels.length <= n) return false;
+    const quiet = quietLevel(levels);
+    for (let f = levels.length - n; f < levels.length; f++) if (levels[f] >= quiet) return false;
+    return true;
+  }
+
+  /** True if samples [from, to) of `pcm` hold no speech-level sound (judged against all of `pcm`). */
+  function quietBetween(pcm, rate, from, to) {
+    const levels = frameLevels(pcm, rate);
+    const size = Math.round((rate * FRAME_MS) / 1000);
+    const quiet = quietLevel(levels);
+    const a = Math.floor(Math.min(from, to) / size);
+    const b = Math.min(levels.length, Math.ceil(Math.max(from, to) / size));
+    for (let f = a; f < b; f++) if (levels[f] >= quiet) return false;
+    return true;
+  }
+
   /** True if a piece is silent from start to end (safe to skip). */
   function isSilent(pcm, rate) {
     return percentile(frameLevels(pcm, rate), 0.95) < 0.006;
@@ -107,5 +128,5 @@
     return t;
   }
 
-  root.YTLTListen = { frameLevels, findCut, hasSpeech, isSilent, cleanText };
+  root.YTLTListen = { frameLevels, findCut, hasSpeech, isSilent, endsQuiet, quietBetween, cleanText };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
