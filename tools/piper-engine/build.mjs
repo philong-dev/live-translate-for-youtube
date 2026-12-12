@@ -49,6 +49,8 @@ writeFileSync(join(ext, 'vendor', 'LICENSES.md'), `# Third-party components
 | transformers.js (Hugging Face) | \`offscreen/whisper-worker.js\` (part) | Apache-2.0 |
 | ONNX Runtime Web, WebGPU build (Microsoft) | \`offscreen/whisper-worker.js\` (part), \`vendor/ort-webgpu/\` | MIT |
 | Whisper speech models (OpenAI; downloaded at runtime from huggingface.co/onnx-community) | not bundled | MIT |
+| Silero VAD voice detector (downloaded at runtime from huggingface.co/onnx-community) | not bundled | MIT |
+| PaddleOCR PP-OCRv5 models (downloaded at runtime from huggingface.co/PaddlePaddle) | not bundled | Apache-2.0 |
 
 Because espeak-ng is GPL-3.0, this extension as a whole is released under GPL-3.0 (see LICENSE).
 `);

@@ -11,9 +11,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const ext = join(here, '..', '..');
 const nm = join(here, 'node_modules');
 
-await build({
-  entryPoints: [join(here, 'src', 'worker.js')],
-  outfile: join(ext, 'offscreen', 'whisper-worker.js'),
+for (const [entry, out] of [['worker.js', 'whisper-worker.js'], ['ocr-worker.js', 'ocr-worker.js']]) await build({
+  entryPoints: [join(here, 'src', entry)],
+  outfile: join(ext, 'offscreen', out),
   bundle: true,
   format: 'esm',
   platform: 'browser',

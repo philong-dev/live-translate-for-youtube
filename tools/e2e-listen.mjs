@@ -18,6 +18,7 @@ const model = opt('model', 'tiny');
 const target = opt('to', 'vi');
 const seconds = Number(opt('seconds', 90));
 const listenOn = opt('listen', 'on') !== 'off';
+const ocrOn = process.argv.includes('--ocr');
 const voiceOn = opt('voice', 'off') === 'on';
 const audioFile = opt('audio', 'speech.wav');
 const fixture = args.includes('--fixture') ? (args.splice(args.indexOf('--fixture'), 1), true) : false;
@@ -89,11 +90,15 @@ let base = 'https://www.youtube.com';
 let extPath = root;
 if (fixture) {
   const page = `<!doctype html><title>fixture</title><div id="movie_player" class="html5-video-player" style="position:relative;width:854px;height:480px;background:#000">
-    <video src="/speech.wav" style="width:100%;height:100%" playsinline></video></div>
+    <video src="/media" style="width:100%;height:100%" playsinline></video></div>
     <script>document.querySelector('#movie_player').playVideo = () => document.querySelector('video').play();
       document.querySelector('#movie_player').unMute = () => {};</script>`;
   const server = createServer((req, res) => {
-    if (req.url.startsWith('/speech.wav')) { res.writeHead(200, { 'content-type': 'audio/wav' }); res.end(readFileSync(join(root, 'test', 'fixtures', audioFile))); return; }
+    if (req.url.startsWith('/media')) {
+      res.writeHead(200, { 'content-type': audioFile.endsWith('.mp4') ? 'video/mp4' : 'audio/wav' });
+      res.end(readFileSync(join(root, 'test', 'fixtures', audioFile)));
+      return;
+    }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -114,12 +119,17 @@ try {
   const sw = await attach(swT.targetId);
   console.log('extension loaded', extId);
 
-  await evaluate(sw, `chrome.storage.sync.set({ listen: ${listenOn}, listenModel: '${model}', listenDevice: 'wasm', targetLang: '${target}', autoCC: true, voice: ${voiceOn} })`);
+  await evaluate(sw, `chrome.storage.sync.set({ listen: ${listenOn}, listenModel: '${model}', listenDevice: 'wasm', targetLang: '${target}', autoCC: true, voice: ${voiceOn}, ocr: ${ocrOn}, ocrScript: 'ch' })`);
   await evaluate(sw, `ensureOffscreen()`);
   const offT = (await targets()).find((t) => t.url.includes('offscreen.html'));
   if (offT) await attach(offT.targetId);
   const workers = async () => (await targets()).filter((t) => t.type === 'worker');
   setTimeout(async () => { for (const w of await workers()) await attach(w.targetId).catch(() => {}); }, 1500);
+  if (ocrOn) {
+    const to = Date.now();
+    const r = await evaluate(sw, `toOffscreen({ cmd: 'ocr-load', script: 'ch', device: 'wasm' })`);
+    console.log('subtitle reader:', JSON.stringify(r), ((Date.now() - to) / 1000).toFixed(1) + ' s');
+  }
   if (process.argv.includes('--piper')) {
     const piper = { key: 'en_GB-southern_english_female-low', model: 'en/en_GB/southern_english_female/low/en_GB-southern_english_female-low.onnx',
       config: 'en/en_GB/southern_english_female/low/en_GB-southern_english_female-low.onnx.json', speakers: 1, speaker: 0 };
@@ -175,10 +185,11 @@ try {
       return { pr: v && v.playbackRate, ps: v && v.paused, n: document.querySelectorAll('video').length, st: (document.querySelector('#movie_player')||{}).className?.match(/(ad-showing|buffering-mode|paused-mode|playing-mode|unstarted-mode)/g)?.join(','), buf: v && v.buffered.length ? v.buffered.end(v.buffered.length - 1).toFixed(1) : '-', rs: v && v.readyState, q: v && v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().droppedVideoFrames + '/' + v.getVideoPlaybackQuality().totalVideoFrames : '', t: v ? v.currentTime.toFixed(1) : '-', paused: v ? v.paused : null, ended: v ? v.ended : false, ad: !!document.querySelector('.ad-showing'), rows };
     })()`);
     const l = st && st.listen;
-    const s = JSON.stringify({ mode: st && st.mode, state: l && l.state, device: l && l.device, threads: l && l.threads, ms: l && l.ms, lines: l && l.lines, skipped: l && l.skipped, error: st && st.error });
+    const o = st && st.ocr;
+    const s = JSON.stringify({ mode: st && st.mode, ocr: o && { state: o.state, device: o.device, ms: o.ms, lines: o.lines }, state: l && l.state, device: l && l.device, threads: l && l.threads, ms: l && l.ms, lines: l && l.lines, skipped: l && l.skipped, error: st && st.error });
     if (s !== lastStatus) { console.log(`[${view.t}s] status ${s} ${st && st.err || ""}`); lastStatus = s; }
     if (Math.round((until - Date.now()) / 1000) % 15 === 0) console.log(`[${view.t}s] player ${view.st || ''} buffered ${view.buf} debug ${JSON.stringify(st && st.listen && st.listen.debug)}`);
-    if (process.argv.includes('--shot') && !globalThis.__noticeShot && view.rows.length > 1 && view.rows[0].startsWith('🎧')) {
+    if (process.argv.includes('--shot') && !globalThis.__noticeShot && view.rows.length > 1 && /^(🎧|📝)/.test(view.rows[0])) {
       globalThis.__noticeShot = true;
       const { data } = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 870, height: 500, scale: 1 } }, page);
       writeFileSync(join(root, 'dist', 'overlay-notice.png'), Buffer.from(data, 'base64'));
@@ -190,6 +201,7 @@ try {
   }
   console.log(`\n${seen.size} caption lines shown`);
   console.log('caption delay (ms):', JSON.stringify((await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return st.listen && st.listen.debug.lag; })()`))));
+  if (voiceOn) console.log('lowest video volume while speaking:', await evaluate(page, 'window.__minVol'), '| voice status:', JSON.stringify(await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return { missing: st.voiceMissing, fallback: st.voiceFallback }; })()`)));
   if (args.includes('--shot') || process.argv.includes('--shot')) {
     const { targetId: popId } = await send('Target.createTarget', { url: `chrome-extension://${extId}/popup/popup.html` });
     const pop = await attach(popId);
@@ -202,7 +214,6 @@ try {
     writeFileSync(file, Buffer.from(data, 'base64'));
     console.log('popup screenshot:', file);
   }
-  if (voiceOn) console.log('lowest video volume while speaking:', await evaluate(page, 'window.__minVol'), '| voice status:', JSON.stringify(await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return { missing: st.voiceMissing, fallback: st.voiceFallback }; })()`)));
 } catch (e) {
   console.error('FAILED:', e.message);
   process.exitCode = 1;

@@ -58,7 +58,9 @@
     listen: false,         // Listen mode: make captions from the video's sound when it has none
     listenModel: 'base',   // Whisper size: 'tiny' | 'base' | 'small'
     listenLang: '',        // spoken language ('' = detect)
-    listenDevice: ''       // '' = graphics card if available, 'wasm' = processor only
+    listenDevice: '',      // '' = graphics card if available, 'wasm' = processor only (Listen mode and OCR)
+    ocr: false,            // read subtitles burned into the picture (OCR)
+    ocrScript: 'ch'        // OCR model: 'ch' (Chinese/English/Japanese) | 'latin' | 'korean' | 'cyrillic' | ...
   };
 
   // Listen mode speech models (downloaded from huggingface.co/onnx-community on request).
@@ -66,6 +68,20 @@
     ['tiny', 'Fast · less accurate'],
     ['base', 'Balanced'],
     ['small', 'Most accurate · needs a GPU']
+  ];
+
+  // OCR models for subtitles in the picture (PaddleOCR PP-OCRv5, downloaded on request).
+  const OCR_SCRIPTS = [
+    ['ch', 'Chinese, Japanese, English'],
+    ['latin', 'Latin alphabet (French, Spanish, German…)'],
+    ['korean', 'Korean'],
+    ['cyrillic', 'Cyrillic (Russian, Ukrainian…)'],
+    ['arabic', 'Arabic script'],
+    ['th', 'Thai'],
+    ['el', 'Greek'],
+    ['devanagari', 'Devanagari (Hindi, Marathi…)'],
+    ['ta', 'Tamil'],
+    ['te', 'Telugu']
   ];
 
   // Languages Whisper understands, by our language codes.
@@ -170,7 +186,7 @@
   }
 
   root.YTLT = {
-    LANGUAGES, DEFAULTS, LINKS, GOOGLE_VOICE, UNSUPPORTED_PIPER, LISTEN_MODELS, whisperLang,
+    LANGUAGES, DEFAULTS, LINKS, GOOGLE_VOICE, UNSUPPORTED_PIPER, LISTEN_MODELS, OCR_SCRIPTS, whisperLang,
     langKey, resolveLang, sameLanguage, languageName, voiceScore, hasGoogleVoice, splitForSpeech
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

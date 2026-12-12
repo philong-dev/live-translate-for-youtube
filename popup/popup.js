@@ -1,6 +1,6 @@
 /* Popup: edit settings (saved to chrome.storage.sync, applied live) and show tab status. */
 const { DEFAULTS, LANGUAGES, resolveLang, languageName, langKey, voiceScore, hasGoogleVoice, GOOGLE_VOICE, UNSUPPORTED_PIPER,
-  LISTEN_MODELS, whisperLang } = YTLT;
+  LISTEN_MODELS, OCR_SCRIPTS, whisperLang } = YTLT;
 const $ = (id) => document.getElementById(id);
 
 const RANGES = {
@@ -315,6 +315,64 @@ chrome.runtime.onMessage.addListener((msg) => {
   $('listenNote').textContent = `Downloading… ${mb(msg.loaded)} of ${mb(msg.total)}`;
 });
 
+// ---- Subtitles in the picture (OCR) --------------------------------------------
+let ocrStored = new Set();
+let ocrBusy = '';
+const ocrCall = (msg) => chrome.runtime.sendMessage({ type: 'ytlt:ocr', ...msg }).catch((e) => ({ ok: false, error: String(e) }));
+
+function updateOcrControls(s) {
+  const have = ocrStored.has(s.ocrScript);
+  $('ocrDownload').hidden = have;
+  $('ocrDownload').disabled = !!ocrBusy;
+  $('ocrRemove').hidden = !have || !!ocrBusy;
+  for (const o of $('ocrScript').options) {
+    o.textContent = OCR_SCRIPTS.find(([k]) => k === o.value)[1] + (ocrStored.has(o.value) ? ' ✓' : '');
+  }
+  if (ocrBusy) return;
+  const vi = s.ocrScript === 'latin' ? ' Vietnamese tone marks are not supported yet.' : '';
+  $('ocrNote').textContent = have
+    ? `Ready. Runs on your computer, offline.${vi}`
+    : `Download the reader for this language once (about 13–21 MB, from Hugging Face).${vi}`;
+}
+
+async function downloadOcr(s) {
+  if (ocrBusy) return;
+  ocrBusy = s.ocrScript;
+  $('ocrProgress').hidden = false;
+  $('ocrProgress').removeAttribute('value');
+  $('ocrNote').textContent = 'Downloading…';
+  updateOcrControls(s);
+  const res = await ocrCall({ cmd: 'load', script: s.ocrScript, device: s.listenDevice });
+  ocrBusy = '';
+  $('ocrProgress').hidden = true;
+  if (res && res.ok) ocrStored = new Set(res.stored);
+  updateOcrControls(s);
+  if (!res || !res.ok) $('ocrNote').textContent = `Download failed: ${(res && res.error) || 'unknown error'}`;
+}
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (!msg || msg.type !== 'ytlt:ocrProgress' || msg.script !== ocrBusy || !msg.total) return;
+  $('ocrProgress').value = Math.min(1, msg.loaded / msg.total);
+  $('ocrNote').textContent = `Downloading… ${mb(msg.loaded)} of ${mb(msg.total)}`;
+});
+
+async function initOcr(s) {
+  const select = $('ocrScript');
+  for (const [key, label] of OCR_SCRIPTS) select.add(new Option(label, key));
+  select.value = s.ocrScript || 'ch';
+  select.addEventListener('change', () => { s.ocrScript = select.value; save({ ocrScript: select.value }); updateOcrControls(s); });
+  $('ocrDownload').addEventListener('click', () => downloadOcr(s));
+  $('ocrRemove').addEventListener('click', async () => {
+    const res = await ocrCall({ cmd: 'remove', script: s.ocrScript });
+    if (res && res.ok) ocrStored = new Set(res.stored);
+    updateOcrControls(s);
+  });
+  updateOcrControls(s);
+  const res = await ocrCall({ cmd: 'stored' });
+  if (res && res.ok) ocrStored = new Set(res.stored);
+  updateOcrControls(s);
+}
+
 async function initListen(s) {
   const lang = $('listenLang');
   lang.add(new Option('Detect automatically', ''));
@@ -359,6 +417,7 @@ function reflect(s) {
   document.body.classList.toggle('off', !s.enabled);
   $('voiceOpts').hidden = !s.voice;
   $('listenOpts').hidden = !s.listen;
+  $('ocrOpts').hidden = !s.ocr;
   $('systemBox').hidden = s.voiceEngine === 'piper';
   $('piperBox').hidden = s.voiceEngine !== 'piper';
 }
@@ -417,7 +476,8 @@ async function init() {
   $('piperTest').addEventListener('click', () => testPiper(s));
   initPiper(s);
   initListen(s);
-  for (const key of ['enabled', 'autoCC', 'voice', 'listen']) {
+  initOcr(s);
+  for (const key of ['enabled', 'autoCC', 'voice', 'listen', 'ocr']) {
     $(key).checked = s[key];
     $(key).addEventListener('change', () => {
       s[key] = $(key).checked;
@@ -472,6 +532,16 @@ function describe(st) {
   if (st.mode === 'live') {
     if (st.error) return ['warn', `Translation service problem (${st.error})`];
     return ['ok', `Live mode: translating on-screen captions to ${to}.`];
+  }
+  if (st.mode === 'ocr' && st.ocr) {
+    const o = st.ocr;
+    if (o.state === 'missing') return ['warn', 'Subtitles in the picture: download the reader below to start.'];
+    if (st.error) return ['warn', `Subtitles in the picture: ${st.error}`];
+    if (o.state !== 'ready') return ['idle', 'Subtitles in the picture: starting…'];
+    let text = `Reading the subtitles in the picture → ${to}`;
+    if (o.lines) text += ` · ${o.lines} lines`;
+    if (o.ms) text += ` · ${(o.ms / 1000).toFixed(2)} s per frame on ${o.device === 'webgpu' ? 'GPU' : 'CPU'}`;
+    return ['ok', text];
   }
   if (st.mode === 'listen' && st.listen) {
     const l = st.listen;

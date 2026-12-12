@@ -195,6 +195,36 @@ function listenCall(cmd, args = {}, onProgress) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Reading burned-in subtitles (OCR) in its own worker, started on first use
+// ---------------------------------------------------------------------------
+let ocrWorker = null;
+const ocrCalls = new Map();
+
+function ocrCall(cmd, args = {}, onProgress) {
+  if (!ocrWorker) {
+    ocrWorker = new Worker('ocr-worker.js', { type: 'module' });
+    ocrWorker.onmessage = ({ data }) => {
+      const c = ocrCalls.get(data.id);
+      if (!c) return;
+      if (data.progress) { if (c.onProgress) c.onProgress(data.progress); return; }
+      ocrCalls.delete(data.id);
+      if (data.ok) c.resolve(data.result);
+      else c.reject(new Error(data.error));
+    };
+    ocrWorker.onerror = (e) => {
+      for (const c of ocrCalls.values()) c.reject(new Error(e.message || 'Subtitle reader crashed'));
+      ocrCalls.clear();
+      ocrWorker = null;
+    };
+  }
+  return new Promise((resolve, reject) => {
+    const id = nextCall++;
+    ocrCalls.set(id, { resolve, reject, onProgress });
+    ocrWorker.postMessage({ id, cmd, ...args });
+  });
+}
+
 /** base64 16-bit PCM (from the content script) -> Float32Array */
 function decodePcm(b64) {
   const bin = atob(b64);
@@ -212,6 +242,18 @@ function decodePcm(b64) {
 // ---------------------------------------------------------------------------
 async function handle(msg) {
   switch (msg.cmd) {
+    case 'ocr-stored':
+      return { ok: true, ...(await ocrCall('stored')) };
+    case 'ocr-load': {
+      const r = await ocrCall('load', { script: msg.script, device: msg.device }, (p) => {
+        chrome.runtime.sendMessage({ type: 'ytlt:ocrProgress', script: msg.script, ...p }).catch(() => {});
+      });
+      return { ok: true, ...r };
+    }
+    case 'ocr-remove':
+      return { ok: true, ...(await ocrCall('remove', { script: msg.script })) };
+    case 'ocr-read':
+      return { ok: true, ...(await ocrCall('read', { script: msg.script, device: msg.device, image: msg.image })) };
     case 'listen-stored':
       return { ok: true, ...(await listenCall('stored')) };
     case 'listen-load': {

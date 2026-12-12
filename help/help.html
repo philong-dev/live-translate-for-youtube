@@ -70,6 +70,17 @@
     </section>
 
     <section>
+      <h2>Subtitles in the picture (experimental)</h2>
+      <p>Many videos have subtitles drawn into the picture itself, which YouTube can’t see as captions. Tick <strong>Subtitles in the picture</strong>, choose the subtitles’ language and click <strong>Download</strong> once (about 13–21 MB). The extension then reads the bottom of the picture a few times a second on your computer (PaddleOCR, offline), translates each new subtitle and shows the translation just above it.</p>
+      <ul class="plain">
+        <li>It starts on videos without captions, and also replaces YouTube’s <em>auto-generated</em> captions when the picture has subtitles, since those are usually more accurate.</li>
+        <li>With both modes on, it looks for subtitles in the picture first and switches to <strong>Listen mode</strong> if none appear within about 20 seconds.</li>
+        <li>Logos and channel names that never change are ignored. Text elsewhere in the picture can occasionally be picked up.</li>
+        <li>Vietnamese subtitles in the picture can’t be read accurately yet (tone marks are missing from the reader).</li>
+      </ul>
+    </section>
+
+    <section>
       <h2>Voice-over (optional)</h2>
       <p>Tick <strong>Voice-over</strong> to hear each translated line read aloud while the video plays more quietly underneath.</p>
       <ul class="plain">

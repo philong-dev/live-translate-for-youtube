@@ -304,6 +304,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return;
   }
 
+  // Burned-in subtitles: OCR of the bottom of the video picture (popup + content script).
+  if (msg.type === 'ytlt:ocr') {
+    const script = String(msg.script || 'ch');
+    const device = String(msg.device || '');
+    const image = typeof msg.image === 'string' && msg.image.startsWith('data:image/') ? msg.image : '';
+    const args = { stored: {}, load: { script, device }, remove: { script }, read: { script, device, image } }[msg.cmd];
+    if (!args || (msg.cmd === 'read' && !image)) {
+      sendResponse({ ok: false, error: 'bad request' });
+      return;
+    }
+    toOffscreen({ cmd: 'ocr-' + msg.cmd, ...args }).then(sendResponse,
+      (err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
+    return true;
+  }
+
   // Listen mode: speech recognition for videos without captions (popup + content script).
   if (msg.type === 'ytlt:listen') {
     const model = String(msg.model || '');

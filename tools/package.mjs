@@ -28,7 +28,7 @@ const referenced = [
   ...Object.values(manifest.icons),
   ...Object.values(manifest.action.default_icon),
   ...manifest.content_scripts.flatMap((c) => [...(c.js || []), ...(c.css || [])]),
-  'offscreen/offscreen.html', 'offscreen/offscreen.js', 'offscreen/piper-worker.js', 'offscreen/whisper-worker.js',
+  'offscreen/offscreen.html', 'offscreen/offscreen.js', 'offscreen/piper-worker.js', 'offscreen/whisper-worker.js', 'offscreen/ocr-worker.js',
   'help/help.html', 'help/help.js', 'help/help.css',
   'help/img/screenshot-1-dual-subtitles.webp', 'help/img/screenshot-2-settings.webp', 'help/img/screenshot-3-voice-over.webp',
   'vendor/ort/ort-wasm-simd-threaded.wasm', 'vendor/piper/piper_phonemize.wasm', 'vendor/piper/piper_phonemize.data',
@@ -40,7 +40,7 @@ const bad = files.filter((f) => f.split('/').some((part) => part.startsWith('_')
 if (bad.length) throw new Error('Reserved/hidden names not allowed: ' + bad.join(', '));
 for (const f of files.filter((f) => f.endsWith('.js'))) {
   const src = readFileSync(join(root, f), 'utf8');
-  if (/https?:\/\/[^"'\s]*\.js\b/.test(src.replace(/\/\/.*$/gm, '')) && !/^offscreen\/(piper|whisper)-worker/.test(f)) {
+  if (/https?:\/\/[^"'\s]*\.js\b/.test(src.replace(/\/\/.*$/gm, '')) && !/^offscreen\/(piper|whisper|ocr)-worker/.test(f)) {
     console.warn(`note: ${f} mentions a remote .js URL`);
   }
 }

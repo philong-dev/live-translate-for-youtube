@@ -8,7 +8,11 @@
      drawing on screen and translate them as they change.
    - "listen" mode (opt-in, videos without any captions): listen to the video's sound,
      turn speech into text on this computer (Whisper, in the offscreen page) and translate
-     that. Lines appear a few seconds after they are spoken. */
+     that. Lines appear a few seconds after they are spoken.
+   - "ocr" mode (opt-in, subtitles burned into the picture): read the bottom of the video
+     picture a few times a second (PaddleOCR, in the offscreen page) and translate the
+     subtitles it finds. Also used instead of YouTube's auto-generated captions when the
+     picture has subtitles, since those are usually better. */
 (() => {
   'use strict';
   if (window.__ytltContent) return;
@@ -18,6 +22,7 @@
   const Captions = globalThis.YTLTCaptions;
   const Listen = globalThis.YTLTListen;
   const Audio16 = globalThis.YTLTAudio;
+  const Ocr = globalThis.YTLTOcr;
 
   const TICK_MS = 120;
   const CHUNK_MAX_LINES = 30;
@@ -44,7 +49,7 @@
   // Caption data
   const captured = new Map(); // videoId -> latest message from hook.js
   let track = null;
-  let mode = 'idle';          // 'idle' | 'track' | 'live' | 'listen'
+  let mode = 'idle';          // 'idle' | 'track' | 'live' | 'listen' | 'ocr'
   let shownIdx = -1;
   let ccDoneFor = null;
 
@@ -60,6 +65,16 @@
     tap: null, model: '', state: '', error: '', device: '', ms: 0, checkedAt: 0,
     cursor: null, busy: false, gen: 0, lines: [], shown: -1, skipped: 0, next: 0, since: 0,
     interim: null, interimLen: 0, transCache: new Map()
+  };
+
+  // Burned-in subtitles (OCR)
+  const OCR_BAND = 0.38;       // bottom part of the picture that is read
+  const OCR_EVERY_MS = 250;    // at most this often
+  const OCR_PROBE_MS = 30000;  // with auto-generated captions: look for subtitles in the picture this long
+  const OCR_NOTICE = '📝 Reading the subtitles in the picture (experimental).';
+  const ocr = {
+    tracker: null, busy: false, lastAt: 0, sig: null, sigAt: 0, gen: 0, state: '', checkedAt: 0, script: '',
+    error: '', ms: 0, device: '', cur: null, total: 0, since: 0, found: 0, canvas: null, small: null, noticeUntil: 0
   };
 
   // Voice-over
@@ -162,6 +177,7 @@
       gen: 0
     };
     resetTranslations(track);
+    if (mode === 'ocr') { render(); return; } // the picture's subtitles already took over
     stopListening();
     mode = 'track';
     shownIdx = -1;
@@ -315,7 +331,7 @@
   // Listen mode: speech recognition for videos without captions
   // ---------------------------------------------------------------------------
   function shouldListen() {
-    if (!settings.listen || mode !== 'idle' || !video || video.paused || isAdShowing()) return false;
+    if (!(settings.listen || settings.ocr) || mode !== 'idle' || !video || video.paused || isAdShowing()) return false;
     const since = Date.now() - videoSince;
     if (since > LISTEN_AFTER_MS && captionsState() === null) return true;
     return since > LISTEN_FALLBACK_MS && !live.text;
@@ -552,6 +568,150 @@
   }
 
   // ---------------------------------------------------------------------------
+  // OCR mode: subtitles burned into the video picture
+  // ---------------------------------------------------------------------------
+  function stopOcr() {
+    ocr.gen++;
+    ocr.busy = false;
+    ocr.cur = null;
+    ocr.found = 0;
+    ocr.sig = null;
+    ocr.error = '';
+    ocr.total = 0;
+    ocr.tracker = null;
+    if (mode === 'ocr') mode = 'idle';
+  }
+
+  async function checkOcrModel() {
+    ocr.checkedAt = Date.now();
+    ocr.script = settings.ocrScript;
+    ocr.state = 'checking';
+    const res = await send({ type: 'ytlt:ocr', cmd: 'stored' });
+    if (!res || !res.ok) { ocr.state = 'error'; ocr.error = (res && res.error) || 'Subtitle reader unavailable'; return; }
+    ocr.state = res.stored.includes(settings.ocrScript) ? 'ready' : 'missing';
+    if (ocr.state === 'ready') ocr.error = '';
+  }
+
+  /** The bottom of the current video frame as a JPEG data: URL, plus a tiny grey thumbnail to spot changes. */
+  function grabBand() {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    const scale = Math.min(1, 1280 / vw);
+    const w = Math.round(vw * scale), h = Math.round(vh * OCR_BAND * scale);
+    if (!ocr.canvas) {
+      ocr.canvas = document.createElement('canvas');
+      ocr.small = document.createElement('canvas');
+      ocr.small.width = 96;
+      ocr.small.height = 24;
+    }
+    const c = ocr.canvas;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(video, 0, vh * (1 - OCR_BAND), vw, vh * OCR_BAND, 0, 0, w, h);
+    const sg = ocr.small.getContext('2d', { willReadFrequently: true });
+    sg.drawImage(c, 0, 0, 96, 24);
+    const px = sg.getImageData(0, 0, 96, 24).data;
+    const sig = new Uint8Array(96 * 24);
+    for (let i = 0; i < sig.length; i++) sig[i] = (px[4 * i] * 3 + px[4 * i + 1] * 6 + px[4 * i + 2]) / 10;
+    return { url: c.toDataURL('image/jpeg', 0.92), sig };
+  }
+
+  /** Read the picture. `probe`: only looking for subtitles (YouTube's auto captions still show). */
+  function pollOcr(probe) {
+    if (ocr.script !== settings.ocrScript || (ocr.state !== 'ready' && ocr.state !== 'checking' &&
+        Date.now() - ocr.checkedAt > 5000)) checkOcrModel();
+    if (ocr.state !== 'ready' || ocr.busy || isAdShowing() || !video || video.seeking) return;
+    const now = Date.now();
+    if (now - ocr.lastAt < (probe ? 1000 : OCR_EVERY_MS)) return;
+    let grab;
+    try {
+      grab = grabBand();
+    } catch (e) {
+      ocr.error = 'Can\'t read this video\'s picture: ' + ((e && e.message) || e);
+      return;
+    }
+    if (!grab) return;
+    // Same picture as last time (paused, or a still scene): nothing new to read, but look again now and then.
+    if (ocr.sig && now - ocr.sigAt < 2000) {
+      let diff = 0;
+      for (let i = 0; i < grab.sig.length; i++) diff += Math.abs(grab.sig[i] - ocr.sig[i]);
+      if (diff / grab.sig.length < 1.5) return;
+    }
+    ocr.sig = grab.sig;
+    ocr.sigAt = now;
+    ocr.lastAt = now;
+    readPicture(grab.url, probe);
+  }
+
+  async function readPicture(image, probe) {
+    const gen = ocr.gen;
+    ocr.busy = true;
+    const res = await send({ type: 'ytlt:ocr', cmd: 'read', script: settings.ocrScript, device: settings.listenDevice, image });
+    if (gen !== ocr.gen) return;
+    ocr.busy = false;
+    if (!res || !res.ok) { ocr.error = (res && res.error) || 'Subtitle reading failed'; return; }
+    ocr.error = '';
+    ocr.ms = res.ms || 0;
+    ocr.device = res.device || '';
+    if (!ocr.tracker) ocr.tracker = Ocr.createTracker();
+    // Boxes -> fractions of the whole frame.
+    const lines = (res.lines || []).map((l) => ({
+      text: l.text,
+      score: l.score,
+      box: {
+        x: l.box.x / res.width, w: l.box.w / res.width,
+        y: 1 - OCR_BAND + (l.box.y / res.height) * OCR_BAND, h: (l.box.h / res.height) * OCR_BAND
+      }
+    }));
+    const ev = ocr.tracker.update(lines, Date.now());
+    if (!ev) return;
+    if (ev.type === 'show') {
+      ocr.found++;
+      if (probe) {
+        // Subtitles in the picture (two different ones seen): use them instead of auto-generated captions.
+        if (ocr.found >= 2 && mode === 'track') { mode = 'ocr'; ocr.noticeUntil = Date.now() + 5000; stopVoice(true); }
+        if (mode !== 'ocr') return;
+      }
+      ocr.total++;
+      ocr.cur = { text: ev.lines.join(' '), lines: ev.lines, top: ev.top, trans: '', at: Date.now(), spoken: false };
+      translateOcr(ocr.cur);
+    } else {
+      ocr.cur = null;
+    }
+    render();
+  }
+
+  async function translateOcr(cur) {
+    const target = settings.targetLang;
+    const res = await send({ type: 'ytlt:translate', texts: cur.lines, target });
+    if (target !== settings.targetLang || ocr.cur !== cur) return;
+    if (!res || !res.ok || !res.translations) {
+      ocr.error = (res && res.error) || 'Translation request failed';
+      cur.trans = cur.text;
+    } else {
+      // Bilingual subtitles: drop lines that are already in the target language (their translation is the same).
+      const out = res.translations.filter((t, i) => t && norm(t) !== norm(cur.lines[i]));
+      cur.trans = out.length ? out.join(' ') : cur.text;
+    }
+    render();
+    if (!cur.spoken && settings.voice && video && !video.paused) {
+      cur.spoken = true;
+      speakText(cur.trans, Math.max(1500, estimateSpeechMs(cur.trans) * 0.9), null, null);
+    }
+  }
+
+  /** Overlay height (% from the player's bottom) that puts our lines just above the picture's subtitles. */
+  function ocrBottomPercent(top) {
+    if (!player || !video || !video.videoWidth) return null;
+    const pr = player.getBoundingClientRect(), vr = video.getBoundingClientRect();
+    if (!pr.height || !vr.height) return null;
+    const contentH = Math.min(vr.height, (vr.width * video.videoHeight) / video.videoWidth);
+    const offsetY = vr.top - pr.top + (vr.height - contentH) / 2;
+    const y = offsetY + top * contentH;
+    return Math.max(0, Math.min(80, ((pr.height - y) / pr.height) * 100 + 1));
+  }
+
+  // ---------------------------------------------------------------------------
   // Page, player and overlay
   // ---------------------------------------------------------------------------
   function pageVideoId() {
@@ -654,6 +814,8 @@
     if (settings.enabled && videoId && !isAdShowing() && mode === 'listen') {
       const line = listen.interim || listen.lines[listen.shown];
       if (line) { orig = line.text; trans = line.trans; }
+    } else if (settings.enabled && videoId && !isAdShowing() && mode === 'ocr') {
+      if (ocr.cur) trans = ocr.cur.trans; // the original is already in the picture
     } else if (settings.enabled && videoId && !isAdShowing() && captionsState() !== false) {
       if (mode === 'track' && track && shownIdx >= 0) {
         orig = track.groups[shownIdx].text;
@@ -664,8 +826,19 @@
       }
     }
     // Once per video in Listen mode: where these captions come from, and that they run behind.
-    const notice = settings.enabled && mode === 'listen' && !isAdShowing() && Date.now() < listen.noticeUntil ? LISTEN_NOTICE : '';
+    const notice = !settings.enabled || isAdShowing() ? ''
+      : mode === 'listen' && Date.now() < listen.noticeUntil ? LISTEN_NOTICE
+        : mode === 'ocr' && Date.now() < ocr.noticeUntil ? OCR_NOTICE : '';
     setRow(rows.notice, notice, false);
+    // OCR mode: sit just above the subtitles in the picture, so both can be read.
+    const above = mode === 'ocr' && ocr.cur ? ocrBottomPercent(ocr.cur.top) : null;
+    if (above != null) {
+      overlay.style.setProperty('--ytlt-bottom', above.toFixed(1) + '%');
+      overlay.style.setProperty('--ytlt-controls', '0px'); // the picture's subtitles don't move with the controls
+    } else {
+      overlay.style.removeProperty('--ytlt-controls');
+      styleOverlay();
+    }
     const pending = !!orig && !trans;
     const same = !!trans && norm(trans) === norm(orig);
     const showOrig = !!orig && (pending || (settings.display === 'dual' && !same));
@@ -794,6 +967,11 @@
     listen.interim = null;
     listen.inflight = null;
     listen.interimLen = 0;
+    ocr.gen++;
+    ocr.busy = false;
+    ocr.cur = null;
+    ocr.sig = null;
+    if (ocr.tracker) ocr.tracker.reset();
   };
   const onPause = () => { stopVoice(false); voice.spokenIdx = -1; };
   const onPlay = () => { voice.spokenIdx = -1; speakCurrent(); };
@@ -825,6 +1003,7 @@
     ccDoneFor = null;
     Object.assign(live, { text: '', shown: '', trans: '', next: null, error: '' });
     stopListening();
+    stopOcr();
     render();
     if (id && captured.has(id)) loadTrack(captured.get(id));
   }
@@ -844,6 +1023,20 @@
         speakCurrent();
       }
       pump(t);
+      // Auto-generated captions: check whether the picture has (better) subtitles of its own.
+      if (settings.ocr && track.auto && Date.now() - videoSince < OCR_PROBE_MS && !video.paused) pollOcr(true);
+    } else if (mode === 'ocr') {
+      if (!settings.ocr) { stopOcr(); if (track) mode = 'track'; render(); return; }
+      pollOcr(false);
+      if (ocr.noticeUntil && Date.now() > ocr.noticeUntil) { ocr.noticeUntil = 0; render(); }
+      // No subtitles in the picture after a while: fall back to Listen mode if it is on.
+      if (!track && settings.listen && !ocr.found && Date.now() - ocr.since > 20000) {
+        stopOcr();
+        mode = 'listen';
+        listen.noticeUntil = Date.now() + 6000;
+        listen.state = '';
+        listen.cursor = listen.tap ? listen.tap.earliest() : null;
+      }
     } else if (mode === 'listen') {
       if (!settings.listen) { stopListening(); render(); return; }
       pollListen();
@@ -858,10 +1051,17 @@
         listen.tap.attach(video);
       }
       if (shouldListen()) {
-        mode = 'listen';
-        listen.noticeUntil = Date.now() + 6000;
-        listen.state = '';
-        listen.cursor = listen.tap ? listen.tap.earliest() : null;
+        if (settings.ocr) {
+          // Subtitles in the picture first; Listen mode only if none turn up (see above).
+          mode = 'ocr';
+          ocr.since = Date.now();
+          ocr.noticeUntil = Date.now() + 5000;
+        } else {
+          mode = 'listen';
+          listen.noticeUntil = Date.now() + 6000;
+          listen.state = '';
+          listen.cursor = listen.tap ? listen.tap.earliest() : null;
+        }
       }
     }
     syncNativeCaptions();
@@ -886,7 +1086,9 @@
       passthrough: !!(track && track.passthrough),
       total: track ? track.groups.length : 0,
       translated: track ? track.trans.reduce((n, x) => n + (x ? 1 : 0), 0) : 0,
-      error: (mode === 'track' ? track && track.error : mode === 'listen' ? listen.error : live.error) || '',
+      error: (mode === 'track' ? track && track.error : mode === 'listen' ? listen.error : mode === 'ocr' ? ocr.error : live.error) || '',
+      ocr: mode === 'ocr' ? { state: ocr.state, device: ocr.device, ms: ocr.ms, lines: ocr.total, probing: false }
+        : settings.ocr && mode === 'track' && track && track.auto && Date.now() - videoSince < OCR_PROBE_MS ? { probing: true } : null,
       listen: mode === 'listen'
         ? { state: listen.state, device: listen.device, threads: listen.threads, ms: listen.ms, lines: listen.total || 0, lag: lagSummary(), skipped: listen.skipped,
           debug: { busy: listen.busy, cursor: listen.cursor == null ? null : Math.round(listen.cursor), at: video ? Math.round(video.currentTime * 1000) : 0,
