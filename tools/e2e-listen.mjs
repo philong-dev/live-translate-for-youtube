@@ -19,6 +19,7 @@ const target = opt('to', 'vi');
 const seconds = Number(opt('seconds', 90));
 const listenOn = opt('listen', 'on') !== 'off';
 const voiceOn = opt('voice', 'off') === 'on';
+const audioFile = opt('audio', 'speech.wav');
 const fixture = args.includes('--fixture') ? (args.splice(args.indexOf('--fixture'), 1), true) : false;
 const headed = args.includes('--headed') ? (args.splice(args.indexOf('--headed'), 1), true) : false;
 const query = args.join(' ') || 'short story told aloud';
@@ -92,7 +93,7 @@ if (fixture) {
     <script>document.querySelector('#movie_player').playVideo = () => document.querySelector('video').play();
       document.querySelector('#movie_player').unMute = () => {};</script>`;
   const server = createServer((req, res) => {
-    if (req.url.startsWith('/speech.wav')) { res.writeHead(200, { 'content-type': 'audio/wav' }); res.end(readFileSync(join(root, 'test', 'fixtures', 'speech.wav'))); return; }
+    if (req.url.startsWith('/speech.wav')) { res.writeHead(200, { 'content-type': 'audio/wav' }); res.end(readFileSync(join(root, 'test', 'fixtures', audioFile))); return; }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

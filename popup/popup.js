@@ -260,6 +260,7 @@ async function initPiper(s) {
 // ---- Listen mode (speech recognition) ------------------------------------------
 let listenStored = new Set();
 let listenGpu = null;
+let listenGpuWhy = '';
 let listenBusy = '';
 
 const listenCall = (msg) => chrome.runtime.sendMessage({ type: 'ytlt:listen', ...msg }).catch((e) => ({ ok: false, error: String(e) }));
@@ -275,9 +276,9 @@ function updateListenControls(s) {
     o.textContent = base + (listenStored.has(o.value) ? ' ✓' : '');
   }
   if (listenBusy) return;
-  const where = listenGpu === false
-    ? 'No GPU access in this browser, so it runs on the processor; choose the fastest model.'
-    : 'Runs on your graphics card, offline.';
+  const where = listenGpu === true ? 'Runs on your graphics card, offline.'
+    : listenGpu === false ? `Runs on the processor, offline (no graphics card: ${listenGpuWhy || 'unavailable'}).`
+      : 'Runs offline.';
   $('listenNote').textContent = have
     ? `Ready. Captions appear a few seconds after the words are spoken. ${where}`
     : `Turns speech into text on your computer (OpenAI Whisper). Download a model once to use Listen mode. ${where}`;
@@ -324,7 +325,7 @@ async function initListen(s) {
   $('listenRemove').addEventListener('click', () => removeListen(s));
   updateListenControls(s);
   const res = await listenCall({ cmd: 'stored' });
-  if (res && res.ok) { listenStored = new Set(res.stored); listenGpu = !!res.webgpu; }
+  if (res && res.ok) { listenStored = new Set(res.stored); listenGpu = !!res.webgpu; listenGpuWhy = res.gpuWhy || ''; }
   updateListenControls(s);
 }
 

@@ -8,6 +8,7 @@
                  { id, cmd: 'stored' } / { id, cmd: 'remove', model }
    Messages out: { id, ok, result } | { id, ok:false, error } | { id, progress:{loaded,total,file} } */
 import { env, pipeline } from '@huggingface/transformers';
+import * as ort from 'onnxruntime-web/webgpu'; // the same runtime transformers.js uses
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -24,14 +25,78 @@ export const MODELS = {
   small: 'onnx-community/whisper-small'
 };
 
+// ---------------------------------------------------------------------------
+// Voice activity detection (Silero VAD, MIT, ~2 MB): Whisper turns music and noise into
+// made-up words, so each piece is checked for human speech first and trimmed to it.
+// ---------------------------------------------------------------------------
+const VAD_URL = 'https://huggingface.co/onnx-community/silero-vad/resolve/main/onnx/model.onnx';
+const VAD_FRAME = 512; // 32 ms at 16 kHz
+const VAD_CONTEXT = 64;
+let vadSession = null;
+
+async function vadModel() {
+  if (!vadSession) {
+    vadSession = (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      let res = await cache.match(VAD_URL);
+      if (!res) {
+        res = await fetch(VAD_URL);
+        if (!res.ok) throw new Error('voice detector download failed: HTTP ' + res.status);
+        await cache.put(VAD_URL, res.clone());
+      }
+      return ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()), { executionProviders: ['wasm'] });
+    })();
+    vadSession.catch(() => { vadSession = null; });
+  }
+  return vadSession;
+}
+
+/** Speech probability (0..1) for each 32 ms frame. */
+async function speechFrames(pcm) {
+  const session = await vadModel();
+  let state = new ort.Tensor('float32', new Float32Array(2 * 128), [2, 1, 128]);
+  const sr = new ort.Tensor('int64', BigInt64Array.from([16000n]), []);
+  let context = new Float32Array(VAD_CONTEXT);
+  const probs = [];
+  for (let i = 0; i + VAD_FRAME <= pcm.length; i += VAD_FRAME) {
+    const x = new Float32Array(VAD_CONTEXT + VAD_FRAME);
+    x.set(context);
+    x.set(pcm.subarray(i, i + VAD_FRAME), VAD_CONTEXT);
+    const out = await session.run({ input: new ort.Tensor('float32', x, [1, x.length]), state, sr });
+    probs.push(out.output.data[0]);
+    state = out.stateN;
+    context = x.slice(VAD_FRAME);
+  }
+  return probs;
+}
+
+/** The part of `pcm` with speech in it (plus a little margin), or null if there is hardly any. */
+async function speechPart(pcm) {
+  const probs = await speechFrames(pcm);
+  const speech = probs.map((p) => p > 0.5);
+  const count = speech.filter(Boolean).length;
+  const seconds = (count * VAD_FRAME) / 16000;
+  if (seconds < 0.35 || count / Math.max(1, probs.length) < 0.12) return { pcm: null, ratio: count / Math.max(1, probs.length) };
+  const first = speech.indexOf(true);
+  const last = speech.lastIndexOf(true);
+  const pad = 8; // frames (~0.25 s)
+  const from = Math.max(0, (first - pad) * VAD_FRAME);
+  const to = Math.min(pcm.length, (last + 1 + pad) * VAD_FRAME);
+  return { pcm: pcm.subarray(from, to), ratio: count / probs.length };
+}
+
 let loaded = null; // { key, device, asr }
 let loading = null;
 
+let gpuWhy = '';
 async function hasWebGPU() {
   try {
-    if (!self.navigator || !navigator.gpu) return false;
-    return !!(await navigator.gpu.requestAdapter());
-  } catch {
+    if (!self.navigator || !navigator.gpu) { gpuWhy = 'WebGPU is not available to extensions in this browser'; return false; }
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    gpuWhy = adapter ? '' : 'the browser offered no graphics adapter (check chrome://gpu)';
+    return !!adapter;
+  } catch (e) {
+    gpuWhy = String((e && e.message) || e);
     return false;
   }
 }
@@ -63,6 +128,7 @@ async function load(key, wantDevice, onProgress) {
         onProgress({ loaded: l, total: t, file: p.file });
       }
     });
+    await vadModel();
     loaded = { key, device, asr };
     return loaded;
   })();
@@ -74,16 +140,19 @@ async function load(key, wantDevice, onProgress) {
   }
 }
 
-async function transcribe({ model, pcm, language, device }) {
+async function transcribe({ model, pcm, language, device }) { // eslint-disable-line no-param-reassign
   const m = await load(model, device);
   const t0 = performance.now();
+  const voice = await speechPart(pcm);
+  if (!voice.pcm) return { text: '', ms: Math.round(performance.now() - t0), device: m.device, speech: voice.ratio };
+  pcm = voice.pcm;
   const out = await m.asr(pcm, {
     language: language || null, // null = Whisper works out the language itself
     task: 'transcribe',
     return_timestamps: false,
     no_repeat_ngram_size: 4
   });
-  return { text: String((out && out.text) || '').trim(), ms: Math.round(performance.now() - t0), device: m.device };
+  return { text: String((out && out.text) || '').trim(), ms: Math.round(performance.now() - t0), device: m.device, speech: voice.ratio };
 }
 
 /** Which models are already downloaded (their files are in the browser cache). */
@@ -118,7 +187,7 @@ self.onmessage = async ({ data }) => {
       const m = await load(data.model, data.device, progress);
       result = { device: m.device, stored: await stored() };
     } else if (cmd === 'transcribe') result = await transcribe(data);
-    else if (cmd === 'stored') result = { stored: await stored(), webgpu: await hasWebGPU() };
+    else if (cmd === 'stored') result = { stored: await stored(), webgpu: await hasWebGPU(), gpuWhy };
     else if (cmd === 'remove') result = await remove(data.model);
     else throw new Error('Unknown command ' + cmd);
     self.postMessage({ id, ok: true, result });
