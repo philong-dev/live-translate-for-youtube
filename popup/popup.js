@@ -325,6 +325,16 @@ async function initListen(s) {
   for (const [key, label] of LISTEN_MODELS) model.add(new Option(label, key));
   model.value = s.listenModel;
   model.addEventListener('change', () => { s.listenModel = model.value; save({ listenModel: model.value }); updateListenControls(s); });
+  $('listenVoiceTips').addEventListener('click', () => {
+    s.voiceEngine = 'system';
+    s.voiceMaxRate = Math.max(1.5, Number(s.voiceMaxRate) || 1.5);
+    save({ voiceEngine: s.voiceEngine, voiceMaxRate: s.voiceMaxRate });
+    for (const radio of document.querySelectorAll('input[name="voiceEngine"]')) radio.checked = radio.value === 'system';
+    $('voiceMaxRate').value = s.voiceMaxRate;
+    $('voiceMaxRateOut').textContent = RANGES.voiceMaxRate(s.voiceMaxRate);
+    reflect(s);
+    $('listenVoiceTips').textContent = 'Applied ✓';
+  });
   const device = $('listenDevice');
   device.value = s.listenDevice || '';
   device.addEventListener('change', () => { s.listenDevice = device.value; save({ listenDevice: device.value }); updateListenControls(s); });

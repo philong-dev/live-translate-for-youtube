@@ -57,9 +57,11 @@
     </section>
 
     <section>
-      <h2>Listen mode: videos without captions (optional)</h2>
+      <h2>Listen mode: videos without captions (experimental)</h2>
       <p>Some videos have no captions at all. Tick <strong>Listen mode</strong>, choose a speech model and click <strong>Download</strong> once. When a video has no captions, the extension then listens to its sound, turns the speech into text on your computer (OpenAI Whisper, offline) and translates it like normal captions.</p>
       <ul class="plain">
+        <li><strong>Listen mode is experimental.</strong> Accuracy depends on the video’s sound, and mistakes happen.</li>
+        <li><strong>For the least delay with Voice-over</strong>, choose <strong>System voices</strong> and set <strong>Max speed for long lines</strong> to about <strong>1.5×</strong> (or click <em>Apply</em> under Listen mode in the extension’s window). Neural voices sound nicer but start a little later.</li>
         <li><strong>There is a delay.</strong> A sentence has to be heard before it can be turned into text, so captions run a few seconds behind the speaker. While someone is still talking you see the words so far, then the finished line.</li>
         <li>It is much faster on your <strong>graphics card</strong>. If the extension says it runs on the processor, see <em>Listen mode captions come late</em> below.</li>
         <li><strong>Fast</strong> keeps up best; <strong>Most accurate</strong> needs a graphics card. Set the <strong>Spoken language</strong> if detection gets it wrong.</li>

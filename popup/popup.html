@@ -105,10 +105,11 @@
     <section class="voice">
       <label class="check">
         <input type="checkbox" id="listen">
-        <span><strong>Listen mode</strong> — make captions from the sound when a video has none</span>
+        <span><strong>Listen mode</strong> <span class="badge">Experimental</span> — make captions from the sound when a video has none</span>
       </label>
       <div id="listenOpts">
-        <p class="hint">Captions run a few seconds behind the speaker, because each sentence is heard before it can be turned into text. A graphics card makes the delay shorter.</p>
+        <p class="hint">Experimental: captions run a few seconds behind the speaker, because each sentence is heard before it can be turned into text. A graphics card makes the delay shorter.</p>
+        <p class="hint">For the least delay with Voice-over, use <strong>System voices</strong> and set <strong>Max speed for long lines</strong> to about <strong>1.5×</strong>. <button type="button" class="link" id="listenVoiceTips">Apply</button></p>
         <label class="field">
           <span class="label">Spoken language</span>
           <select id="listenLang"></select>

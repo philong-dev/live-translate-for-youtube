@@ -219,3 +219,26 @@ kbd {
   line-height: 1.4;
 }
 .tip p { margin: 0 0 6px; }
+
+.badge {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  vertical-align: 1px;
+  color: #1b1b1b;
+  background: #f5b43c;
+}
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+#listenOpts > .hint { margin: 0 0 6px; }

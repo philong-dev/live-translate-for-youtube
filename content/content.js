@@ -55,7 +55,7 @@
   // Listen mode
   const LISTEN_AFTER_MS = 3500;   // no CC button this long after the video starts -> listen
   const LISTEN_FALLBACK_MS = 9000; // CC button but still no captions after this long -> listen
-  const LISTEN_NOTICE = '🎧 No captions: listening to the video. Captions will run a few seconds behind the speaker.';
+  const LISTEN_NOTICE = '🎧 No captions: listening to the video (experimental). Captions will run a few seconds behind the speaker.';
   const listen = {
     tap: null, model: '', state: '', error: '', device: '', ms: 0, checkedAt: 0,
     cursor: null, busy: false, gen: 0, lines: [], shown: -1, skipped: 0, next: 0, since: 0,
