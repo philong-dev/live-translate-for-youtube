@@ -115,6 +115,12 @@
         <div class="field">
           <label class="label" for="listenModel">Speech recognition</label>
           <select id="listenModel"></select>
+          <label class="label" for="listenDevice">Run on</label>
+          <select id="listenDevice">
+            <option value="">Automatic (graphics card if available)</option>
+            <option value="webgpu">Graphics card</option>
+            <option value="wasm">Processor</option>
+          </select>
           <div class="row">
             <button type="button" id="listenDownload" class="primary">Download</button>
             <button type="button" id="listenRemove" title="Delete this model from your computer">Delete</button>

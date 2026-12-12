@@ -89,11 +89,14 @@ let loaded = null; // { key, device, asr }
 let loading = null;
 
 let gpuWhy = '';
+let gpuName = '';
 async function hasWebGPU() {
   try {
     if (!self.navigator || !navigator.gpu) { gpuWhy = 'WebGPU is not available to extensions in this browser'; return false; }
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     gpuWhy = adapter ? '' : 'the browser offered no graphics adapter (check chrome://gpu)';
+    const info = adapter && (adapter.info || (adapter.requestAdapterInfo && await adapter.requestAdapterInfo()));
+    gpuName = info ? [info.vendor, info.description || info.architecture || info.device].filter(Boolean).join(' ') : '';
     return !!adapter;
   } catch (e) {
     gpuWhy = String((e && e.message) || e);
@@ -188,7 +191,7 @@ self.onmessage = async ({ data }) => {
       const m = await load(data.model, data.device, progress);
       result = { device: m.device, stored: await stored() };
     } else if (cmd === 'transcribe') result = await transcribe(data);
-    else if (cmd === 'stored') result = { stored: await stored(), webgpu: await hasWebGPU(), gpuWhy };
+    else if (cmd === 'stored') result = { stored: await stored(), webgpu: await hasWebGPU(), gpuWhy, gpuName };
     else if (cmd === 'remove') result = await remove(data.model);
     else throw new Error('Unknown command ' + cmd);
     self.postMessage({ id, ok: true, result });

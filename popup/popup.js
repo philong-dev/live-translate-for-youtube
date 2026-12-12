@@ -261,6 +261,7 @@ async function initPiper(s) {
 let listenStored = new Set();
 let listenGpu = null;
 let listenGpuWhy = '';
+let listenGpuName = '';
 let listenBusy = '';
 
 const listenCall = (msg) => chrome.runtime.sendMessage({ type: 'ytlt:listen', ...msg }).catch((e) => ({ ok: false, error: String(e) }));
@@ -276,7 +277,9 @@ function updateListenControls(s) {
     o.textContent = base + (listenStored.has(o.value) ? ' ✓' : '');
   }
   if (listenBusy) return;
-  const where = listenGpu === true ? 'Runs on your graphics card, offline.'
+  const gpu = listenGpuName ? ` (${listenGpuName})` : '';
+  const where = s.listenDevice === 'wasm' ? 'Runs on the processor, offline.'
+    : listenGpu === true ? `Runs on your graphics card${gpu}, offline.`
     : listenGpu === false ? `Runs on the processor, offline (no graphics card: ${listenGpuWhy || 'unavailable'}).`
       : 'Runs offline.';
   $('listenNote').textContent = have
@@ -321,11 +324,14 @@ async function initListen(s) {
   for (const [key, label] of LISTEN_MODELS) model.add(new Option(label, key));
   model.value = s.listenModel;
   model.addEventListener('change', () => { s.listenModel = model.value; save({ listenModel: model.value }); updateListenControls(s); });
+  const device = $('listenDevice');
+  device.value = s.listenDevice || '';
+  device.addEventListener('change', () => { s.listenDevice = device.value; save({ listenDevice: device.value }); updateListenControls(s); });
   $('listenDownload').addEventListener('click', () => downloadListen(s));
   $('listenRemove').addEventListener('click', () => removeListen(s));
   updateListenControls(s);
   const res = await listenCall({ cmd: 'stored' });
-  if (res && res.ok) { listenStored = new Set(res.stored); listenGpu = !!res.webgpu; listenGpuWhy = res.gpuWhy || ''; }
+  if (res && res.ok) { listenStored = new Set(res.stored); listenGpu = !!res.webgpu; listenGpuWhy = res.gpuWhy || ''; listenGpuName = res.gpuName || ''; }
   updateListenControls(s);
 }
 
