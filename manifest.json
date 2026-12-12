@@ -3,7 +3,6 @@
   "name": "Live Translate for YouTube",
   "short_name": "Live Translate",
   "version": "1.1.0",
-  "version_name": "1.1.0 + Listen mode (test)",
   "description": "Translate YouTube captions into 130+ languages as you watch, with dual subtitles and an optional offline voice-over.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "tts", "offscreen"],

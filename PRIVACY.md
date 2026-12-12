@@ -1,6 +1,6 @@
 # Privacy Policy — Live Translate for YouTube
 
-_Last updated: 1 December 2026 (version 1.1.0)_
+_Last updated: 12 December 2026 (version 1.2.0)_
 
 Live Translate for YouTube is a free, open-source browser extension. It has no accounts, no analytics,
 no tracking and no advertising. The developer runs no servers and receives no data from you.
