@@ -471,6 +471,8 @@ function describe(st) {
     let text = `Listen mode: no captions, listening to the video → ${to}`;
     if (l.lines) text += ` · ${l.lines} lines`;
     if (l.ms) text += ` · ${(l.ms / 1000).toFixed(1)} s per line on ${l.device === 'webgpu' ? 'GPU' : 'CPU'}`;
+    if (l.lag && l.lag.n >= 3) text += ` · captions ${(l.lag.fromLastWord / 1000).toFixed(1)} s behind`;
+    if (l.lag && l.lag.voiceN >= 3) text += ` · voice ${(l.lag.voiceAfterSentence / 1000).toFixed(1)} s after each phrase ends`;
     if (l.skipped) text += ' · falling behind, try a smaller model';
     if (l.device === 'wasm' && listenGpu === false) text += ' · turn on graphics acceleration (below) for faster captions';
     return ['ok', text];

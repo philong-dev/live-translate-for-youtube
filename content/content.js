@@ -512,7 +512,7 @@
   function noteVoiceLag(line) {
     if (!video || !line) return;
     const now = video.currentTime * 1000;
-    voiceLags.push(now - line.end); // from the end of the spoken sentence to our voice starting
+    voiceLags.push([now - line.end, now - line.start]); // from the end / start of the spoken phrase to our voice starting
     if (line.t) {
       const t = line.t;
       steps.push([t.sent - line.end, t.final - t.sent, (t.speak || now) - t.final, now - (t.speak || now)]);
@@ -523,9 +523,11 @@
   function lagSummary() {
     if (!lags.length) return null;
     const avg = (k) => Math.round(lags.reduce((n, l) => n + l[k], 0) / lags.length);
-    const voiceAfterSentence = voiceLags.length ? Math.round(voiceLags.reduce((a, b) => a + b, 0) / voiceLags.length) : null;
+    const vavg = (k) => (voiceLags.length ? Math.round(voiceLags.reduce((a, b) => a + b[k], 0) / voiceLags.length) : null);
+    const voiceAfterSentence = vavg(0);
+    const voiceAfterStart = vavg(1);
     const step = (k) => (steps.length ? Math.round(steps.reduce((n, x) => n + x[k], 0) / steps.length) : null);
-    return { fromFirstWord: avg(0), fromLastWord: avg(1), n: lags.length, voiceAfterSentence, voiceN: voiceLags.length,
+    return { fromFirstWord: avg(0), fromLastWord: avg(1), n: lags.length, voiceAfterSentence, voiceAfterStart, voiceN: voiceLags.length,
       voiceSteps: { waitForFinalRun: step(0), finalRun: step(1), translate: step(2), voiceStart: step(3) } };
   }
 
@@ -886,7 +888,7 @@
       translated: track ? track.trans.reduce((n, x) => n + (x ? 1 : 0), 0) : 0,
       error: (mode === 'track' ? track && track.error : mode === 'listen' ? listen.error : live.error) || '',
       listen: mode === 'listen'
-        ? { state: listen.state, device: listen.device, threads: listen.threads, ms: listen.ms, lines: listen.total || 0, skipped: listen.skipped,
+        ? { state: listen.state, device: listen.device, threads: listen.threads, ms: listen.ms, lines: listen.total || 0, lag: lagSummary(), skipped: listen.skipped,
           debug: { busy: listen.busy, cursor: listen.cursor == null ? null : Math.round(listen.cursor), at: video ? Math.round(video.currentTime * 1000) : 0,
             last: listen.lastText || '', lag: lagSummary(), tap: listen.tap ? listen.tap.debug : null } }
         : null,
