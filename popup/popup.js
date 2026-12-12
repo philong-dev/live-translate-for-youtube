@@ -422,6 +422,7 @@ function reflect(s) {
   $('listenOpts').hidden = !s.listen;
   $('ocrOpts').hidden = !s.ocr;
   $('systemBox').hidden = s.voiceEngine === 'piper';
+  $('voiceVolumeNote').hidden = !(s.voiceEngine !== 'piper' && Number(s.voiceVolume) > 1 && $('voiceName').value !== GOOGLE_VOICE);
   $('piperBox').hidden = s.voiceEngine !== 'piper';
 }
 
@@ -446,12 +447,14 @@ async function init() {
       s[key] = Number(input.value);
       $(key + 'Out').textContent = format(input.value);
       save({ [key]: s[key] });
+      if (key === 'voiceVolume') reflect(s);
     });
   }
   s.voiceNames = { ...(s.voiceNames || {}) };
   $('voiceName').addEventListener('change', () => {
     s.voiceNames[langKey(s.targetLang)] = $('voiceName').value;
     save({ voiceNames: s.voiceNames });
+    reflect(s);
   });
   $('testVoice').addEventListener('click', () => testVoice(s));
   fillVoices(s);

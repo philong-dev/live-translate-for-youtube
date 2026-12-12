@@ -197,7 +197,7 @@ try {
       console.log('overlay screenshot: dist/overlay-notice.png');
     }
     if (voiceOn && globalThis.__offS) {
-      const v = await evaluate(globalThis.__offS, `typeof current !== 'undefined' && current && current.audio ? current.audio.volume : null`).catch(() => null);
+      const v = await evaluate(globalThis.__offS, `typeof current !== 'undefined' && current && current.audio ? (current.audio.boost || current.audio.volume) : null`).catch(() => null);
       if (v != null) globalThis.__voiceVols = [...new Set([...(globalThis.__voiceVols || []), v])];
     }
     const key = view.rows.join(' || ');

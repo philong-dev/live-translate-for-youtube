@@ -175,10 +175,10 @@ async function toOffscreen(msg) {
   return chrome.runtime.sendMessage({ ...msg, target: 'offscreen' });
 }
 
-/** Voice-over loudness from a speak message: 0..1, default full. */
+/** Voice-over loudness from a speak message: 0..2 (above 1 = boosted), default 1. */
 function voiceVolume(msg) {
   const v = Number(msg.volume);
-  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+  return Number.isFinite(v) ? Math.min(2, Math.max(0, v)) : 1;
 }
 
 function validPiperVoice(v) {
@@ -258,7 +258,7 @@ async function speakSystem(msg, sender) {
     voiceName: voice.voiceName,
     lang: voice.lang,
     rate,
-    volume: voiceVolume(msg),
+    volume: Math.min(1, voiceVolume(msg)), // Chrome's voices can't go louder than 1
     enqueue: !!msg.enqueue, // true: let the current line finish first
     onEvent: (event) => {
       if (!['start', 'end', 'interrupted', 'cancelled', 'error'].includes(event.type) || tabId == null) return;

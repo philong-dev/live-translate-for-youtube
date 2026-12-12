@@ -137,6 +137,32 @@ function speak(item) {
   if (!current) playNext();
 }
 
+// Louder than 100%: through Web Audio, with a gain and a limiter so loud parts don't distort.
+let mixer = null;
+function setVolume(audio, volume) {
+  const v = Math.min(2, Math.max(0, Number.isFinite(volume) ? volume : 1));
+  if (v <= 1) { audio.volume = v; return; }
+  if (!mixer) {
+    const ctx = new AudioContext();
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.15;
+    limiter.connect(ctx.destination);
+    mixer = { ctx, limiter };
+  }
+  if (mixer.ctx.state === 'suspended') mixer.ctx.resume().catch(() => {});
+  const gain = mixer.ctx.createGain();
+  gain.gain.value = v;
+  mixer.ctx.createMediaElementSource(audio).connect(gain);
+  gain.connect(mixer.limiter);
+  audio.volume = 1;
+  audio.addEventListener('ended', () => gain.disconnect(), { once: true });
+  audio.boost = v; // for tests
+}
+
 async function playNext() {
   const item = queue.shift();
   if (!item) return;
@@ -152,7 +178,7 @@ async function playNext() {
   const audio = new Audio(url);
   audio.preservesPitch = true;
   audio.playbackRate = Math.min(3, Math.max(0.5, Number(item.extraSpeed) || 1));
-  audio.volume = Math.min(1, Math.max(0, item.volume == null ? 1 : Number(item.volume)));
+  setVolume(audio, item.volume == null ? 1 : Number(item.volume));
   item.audio = audio;
   const finish = (reason) => {
     if (current !== item) return;
