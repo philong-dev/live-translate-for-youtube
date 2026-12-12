@@ -57,7 +57,8 @@
   const LISTEN_FALLBACK_MS = 9000; // CC button but still no captions after this long -> listen
   const listen = {
     tap: null, model: '', state: '', error: '', device: '', ms: 0, checkedAt: 0,
-    cursor: null, busy: false, gen: 0, lines: [], shown: -1, skipped: 0, next: 0, since: 0
+    cursor: null, busy: false, gen: 0, lines: [], shown: -1, skipped: 0, next: 0, since: 0,
+    interim: null, interimLen: 0, transCache: new Map()
   };
 
   // Voice-over
@@ -326,6 +327,8 @@
     listen.busy = false;
     listen.cursor = null;
     listen.lines = [];
+    listen.interim = null;
+    listen.interimLen = 0;
     listen.shown = -1;
     listen.next = 0;
     listen.error = '';
@@ -360,18 +363,26 @@
     const rate = Audio16.RATE;
     // Paused or ended: whatever is left is a whole piece (e.g. the video's last sentence).
     const flush = video.paused && pcm.length >= rate * 0.6;
-    if (!flush && pcm.length < rate * 1.5) return;
+    if (!flush && pcm.length < rate * 1.2) return;
     if (!flush && pcm.length > rate * 3 && Listen.isSilent(pcm, rate)) { listen.cursor = now - 300; return; }
     const cut = flush ? pcm.length : Listen.findCut(pcm, rate);
-    if (cut <= 0) return;
+    if (cut <= 0) {
+      // Mid-sentence: show what has been said so far, refreshed as more is said.
+      if (pcm.length - listen.interimLen >= rate * 0.8 && Listen.hasSpeech(pcm, rate)) {
+        listen.interimLen = pcm.length;
+        transcribe(pcm, listen.cursor, now, true);
+      }
+      return;
+    }
     const start = listen.cursor;
     const end = start + (cut / rate) * 1000 * speed;
     listen.cursor = end;
+    listen.interimLen = 0;
     const piece = pcm.subarray(0, cut);
     if (Listen.hasSpeech(piece, rate)) transcribe(piece, start, end);
   }
 
-  async function transcribe(pcm, start, end) {
+  async function transcribe(pcm, start, end, interim) {
     const gen = listen.gen;
     listen.busy = true;
     const res = await send({
@@ -384,29 +395,50 @@
     listen.error = '';
     listen.ms = res.ms || 0;
     listen.device = res.device || '';
+    listen.threads = res.threads || 1;
     listen.lastText = res.text;
     const text = Listen.cleanText(res.text);
-    if (!text) return;
-    const line = { start, end, text, trans: '', at: Date.now(), spoken: false };
+    const prev = listen.interim && listen.interim.start === start ? listen.interim : null;
+
+    if (interim) {
+      if (listen.cursor !== start || !text) return; // the sentence was finished meanwhile, or nothing yet
+      const line = { start, end, text, trans: prev ? prev.trans : '', interim: true, lagged: !!(prev && prev.lagged) };
+      listen.interim = line;
+      noteLag(line);
+      translateListen(line);
+      render();
+      return;
+    }
+
+    if (prev) listen.interim = null;
+    if (!text) { if (prev) render(); return; }
+    const line = { start, end, text, trans: '', at: Date.now(), spoken: false, lagged: !!(prev && prev.lagged) };
     listen.lines.push(line);
     if (listen.lines.length > 60) { listen.lines.shift(); listen.next = Math.max(0, listen.next - 1); }
+    if (prev) { listen.next = listen.lines.length; listen.since = Date.now(); } // replaces the live text in place
     translateListen(line);
   }
 
   async function translateListen(line) {
     const target = settings.targetLang;
+    const cached = listen.transCache.get(target + '\u0001' + line.text);
     if (settings.listenLang && sameLanguage(settings.listenLang, target)) {
       line.trans = line.text;
+    } else if (cached) {
+      line.trans = cached;
     } else {
       const res = await send({ type: 'ytlt:translate', texts: [line.text], target });
       if (target !== settings.targetLang) return;
       if (!res || !res.ok || !res.translations || !res.translations[0]) {
         listen.error = (res && res.error) || 'Translation request failed';
-        line.trans = line.text;
+        if (!line.trans) line.trans = line.text;
       } else {
         line.trans = res.translations[0];
+        listen.transCache.set(target + '\u0001' + line.text, line.trans);
+        if (listen.transCache.size > 300) listen.transCache.delete(listen.transCache.keys().next().value);
       }
     }
+    if (line.interim) { if (listen.interim === line) render(); return; } // live text is never spoken
     if (listen.lines[listen.shown] === line) render();
     // Speak it only while it is the newest line; older ones are already out of date.
     if (listen.lines[listen.lines.length - 1] === line && !line.spoken) {
@@ -415,6 +447,21 @@
         speakText(line.trans, Math.max(1200, (line.end - line.start) / (video.playbackRate || 1)), null);
       }
     }
+  }
+
+  // How late captions appear (video time), for the status/debug view: from a line's first and last word.
+  const lags = [];
+  function noteLag(line) {
+    if (!video || !line || line.lagged) return;
+    line.lagged = true;
+    const t = video.currentTime * 1000;
+    lags.push([t - line.start, t - line.end]);
+    if (lags.length > 20) lags.shift();
+  }
+  function lagSummary() {
+    if (!lags.length) return null;
+    const avg = (k) => Math.round(lags.reduce((n, l) => n + l[k], 0) / lags.length);
+    return { fromFirstWord: avg(0), fromLastWord: avg(1), n: lags.length };
   }
 
   /** Which listened line to show now. Lines are shown in order, each for about as long as it took
@@ -427,6 +474,7 @@
       if (lines.length - listen.next > 2) listen.next = lines.length - 2; // far behind: skip to the recent ones
       listen.next++;
       listen.since = now;
+      noteLag(lines[listen.next - 1]);
     }
     const i = listen.next - 1;
     if (i < 0 || i >= lines.length) return -1;
@@ -537,7 +585,7 @@
     let orig = '';
     let trans = '';
     if (settings.enabled && videoId && !isAdShowing() && mode === 'listen') {
-      const line = listen.lines[listen.shown];
+      const line = listen.interim || listen.lines[listen.shown];
       if (line) { orig = line.text; trans = line.trans; }
     } else if (settings.enabled && videoId && !isAdShowing() && captionsState() !== false) {
       if (mode === 'track' && track && shownIdx >= 0) {
@@ -669,6 +717,8 @@
     listen.gen++; // whatever is being recognised now belongs to the old position
     listen.busy = false;
     listen.cursor = null;
+    listen.interim = null;
+    listen.interimLen = 0;
   };
   const onPause = () => { stopVoice(false); voice.spokenIdx = -1; };
   const onPlay = () => { voice.spokenIdx = -1; speakCurrent(); };
@@ -761,9 +811,9 @@
       translated: track ? track.trans.reduce((n, x) => n + (x ? 1 : 0), 0) : 0,
       error: (mode === 'track' ? track && track.error : mode === 'listen' ? listen.error : live.error) || '',
       listen: mode === 'listen'
-        ? { state: listen.state, device: listen.device, ms: listen.ms, lines: listen.lines.length, skipped: listen.skipped,
+        ? { state: listen.state, device: listen.device, threads: listen.threads, ms: listen.ms, lines: listen.lines.length, skipped: listen.skipped,
           debug: { busy: listen.busy, cursor: listen.cursor == null ? null : Math.round(listen.cursor), at: video ? Math.round(video.currentTime * 1000) : 0,
-            last: listen.lastText || '', tap: listen.tap ? listen.tap.debug : null } }
+            last: listen.lastText || '', lag: lagSummary(), tap: listen.tap ? listen.tap.debug : null } }
         : null,
       cc: captionsState(),
       hasCaptions: btn ? btn.style.display !== 'none' : null,

@@ -35,7 +35,7 @@
    * Prefers a pause of `pauseMs` after at least `minMs`; forces a cut at the quietest moment once
    * the piece reaches `maxMs`.
    */
-  function findCut(pcm, rate, { minMs = 2200, maxMs = 8000, pauseMs = 280 } = {}) {
+  function findCut(pcm, rate, { minMs = 2200, maxMs = 6000, pauseMs = 220 } = {}) {
     const levels = frameLevels(pcm, rate);
     const size = Math.round((rate * FRAME_MS) / 1000);
     const minF = Math.ceil(minMs / FRAME_MS);

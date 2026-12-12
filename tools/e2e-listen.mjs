@@ -115,6 +115,11 @@ try {
   console.log('extension loaded', extId);
 
   await evaluate(sw, `chrome.storage.sync.set({ listen: ${listenOn}, listenModel: '${model}', listenDevice: 'wasm', targetLang: '${target}', autoCC: true, voice: ${voiceOn} })`);
+  await evaluate(sw, `ensureOffscreen()`);
+  const offT = (await targets()).find((t) => t.url.includes('offscreen.html'));
+  if (offT) await attach(offT.targetId);
+  const workers = async () => (await targets()).filter((t) => t.type === 'worker');
+  setTimeout(async () => { for (const w of await workers()) await attach(w.targetId).catch(() => {}); }, 1500);
   const t0 = Date.now();
   const loaded = await evaluate(sw, `toOffscreen({ cmd: 'listen-load', model: '${model}', device: 'wasm' })`);
   console.log(`model ${model}: ${JSON.stringify(loaded)} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -162,7 +167,7 @@ try {
       return { pr: v && v.playbackRate, ps: v && v.paused, n: document.querySelectorAll('video').length, st: (document.querySelector('#movie_player')||{}).className?.match(/(ad-showing|buffering-mode|paused-mode|playing-mode|unstarted-mode)/g)?.join(','), buf: v && v.buffered.length ? v.buffered.end(v.buffered.length - 1).toFixed(1) : '-', rs: v && v.readyState, q: v && v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().droppedVideoFrames + '/' + v.getVideoPlaybackQuality().totalVideoFrames : '', t: v ? v.currentTime.toFixed(1) : '-', paused: v ? v.paused : null, ended: v ? v.ended : false, ad: !!document.querySelector('.ad-showing'), rows };
     })()`);
     const l = st && st.listen;
-    const s = JSON.stringify({ mode: st && st.mode, state: l && l.state, device: l && l.device, ms: l && l.ms, lines: l && l.lines, skipped: l && l.skipped, error: st && st.error });
+    const s = JSON.stringify({ mode: st && st.mode, state: l && l.state, device: l && l.device, threads: l && l.threads, ms: l && l.ms, lines: l && l.lines, skipped: l && l.skipped, error: st && st.error });
     if (s !== lastStatus) { console.log(`[${view.t}s] status ${s} ${st && st.err || ""}`); lastStatus = s; }
     if (Math.round((until - Date.now()) / 1000) % 15 === 0) console.log(`[${view.t}s] player ${view.st || ''} buffered ${view.buf} debug ${JSON.stringify(st && st.listen && st.listen.debug)}`);
     const key = view.rows.join(' || ');
@@ -170,6 +175,7 @@ try {
     if (view.paused && !view.ad && !view.ended) await evaluate(page, `document.querySelector('#movie_player').playVideo()`).catch(() => {});
   }
   console.log(`\n${seen.size} caption lines shown`);
+  console.log('caption delay (ms):', JSON.stringify((await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return st.listen && st.listen.debug.lag; })()`))));
   if (args.includes('--shot') || process.argv.includes('--shot')) {
     const { targetId: popId } = await send('Target.createTarget', { url: `chrome-extension://${extId}/popup/popup.html` });
     const pop = await attach(popId);

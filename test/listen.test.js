@@ -39,9 +39,9 @@ test('still waits for a pause before the maximum length', () => {
 });
 
 test('forces a cut at the quietest moment once a piece is too long', () => {
-  const a = audio([[6500, 0.3], [100, 0.02], [2000, 0.3]]);
+  const a = audio([[4500, 0.3], [100, 0.02], [2000, 0.3]]);
   const cut = findCut(a, RATE);
-  assert.ok(ms(cut) > 6400 && ms(cut) <= 6700, `cut at ${ms(cut)} ms`);
+  assert.ok(ms(cut) > 4400 && ms(cut) <= 4700, `cut at ${ms(cut)} ms`);
 });
 
 test('pauses are judged relative to the loudness (ducked or quiet videos)', () => {

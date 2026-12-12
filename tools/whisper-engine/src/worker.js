@@ -152,7 +152,8 @@ async function transcribe({ model, pcm, language, device }) { // eslint-disable-
     return_timestamps: false,
     no_repeat_ngram_size: 4
   });
-  return { text: String((out && out.text) || '').trim(), ms: Math.round(performance.now() - t0), device: m.device, speech: voice.ratio };
+  return { text: String((out && out.text) || '').trim(), ms: Math.round(performance.now() - t0), device: m.device, speech: voice.ratio,
+    threads: env.backends.onnx.wasm.numThreads };
 }
 
 /** Which models are already downloaded (their files are in the browser cache). */
