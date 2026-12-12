@@ -327,6 +327,7 @@
     listen.busy = false;
     listen.cursor = null;
     listen.lines = [];
+    listen.total = 0;
     listen.interim = null;
     listen.interimLen = 0;
     listen.shown = -1;
@@ -414,6 +415,7 @@
     if (!text) { if (prev) render(); return; }
     const line = { start, end, text, trans: '', at: Date.now(), spoken: false, lagged: !!(prev && prev.lagged) };
     listen.lines.push(line);
+    listen.total = (listen.total || 0) + 1;
     if (listen.lines.length > 60) { listen.lines.shift(); listen.next = Math.max(0, listen.next - 1); }
     if (prev) { listen.next = listen.lines.length; listen.since = Date.now(); } // replaces the live text in place
     translateListen(line);
@@ -811,7 +813,7 @@
       translated: track ? track.trans.reduce((n, x) => n + (x ? 1 : 0), 0) : 0,
       error: (mode === 'track' ? track && track.error : mode === 'listen' ? listen.error : live.error) || '',
       listen: mode === 'listen'
-        ? { state: listen.state, device: listen.device, threads: listen.threads, ms: listen.ms, lines: listen.lines.length, skipped: listen.skipped,
+        ? { state: listen.state, device: listen.device, threads: listen.threads, ms: listen.ms, lines: listen.total || 0, skipped: listen.skipped,
           debug: { busy: listen.busy, cursor: listen.cursor == null ? null : Math.round(listen.cursor), at: video ? Math.round(video.currentTime * 1000) : 0,
             last: listen.lastText || '', lag: lagSummary(), tap: listen.tap ? listen.tap.debug : null } }
         : null,
