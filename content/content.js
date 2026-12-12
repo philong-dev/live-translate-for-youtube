@@ -917,7 +917,8 @@
     const target = settings.targetLang;
     const voiceName = (settings.voiceNames || {})[langKey(target)] || '';
     const piper = currentPiper();
-    send({ type: 'ytlt:speak', id, text, lang: target, rate, baseRate: base, enqueue, voiceName, piper }).then((res) => {
+    const volume = settings.voiceVolume;
+    send({ type: 'ytlt:speak', id, text, lang: target, rate, baseRate: base, enqueue, voiceName, piper, volume }).then((res) => {
       if (res && res.ok) {
         voice.fallback = res.fallback || '';
         return;

@@ -152,6 +152,7 @@ async function playNext() {
   const audio = new Audio(url);
   audio.preservesPitch = true;
   audio.playbackRate = Math.min(3, Math.max(0.5, Number(item.extraSpeed) || 1));
+  audio.volume = Math.min(1, Math.max(0, item.volume == null ? 1 : Number(item.volume)));
   item.audio = audio;
   const finish = (reason) => {
     if (current !== item) return;

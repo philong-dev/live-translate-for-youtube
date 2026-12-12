@@ -50,6 +50,7 @@
     autoCC: true,          // switch YouTube captions on automatically
     voice: false,          // read translations aloud (voice-over)
     voiceDuck: 0.25,       // original audio volume while the voice speaks (0..1)
+    voiceVolume: 1,        // loudness of the voice-over itself (0..1)
     voiceRate: 1.0,        // normal speaking speed
     voiceMaxRate: 1.4,     // never speak faster than this, even for long lines
     voiceNames: {},        // chosen system voice per language, e.g. { en: 'Google UK English Female' }

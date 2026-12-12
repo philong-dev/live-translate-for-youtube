@@ -7,6 +7,7 @@ const RANGES = {
   fontScale: (v) => Math.round(v * 100) + '%',
   position: (v) => Math.round(v) + '%',
   voiceDuck: (v) => Math.round(v * 100) + '%',
+  voiceVolume: (v) => Math.round(v * 100) + '%',
   voiceRate: (v) => Number(v).toFixed(2) + '×',
   voiceMaxRate: (v) => Number(v).toFixed(2) + '×'
 };
@@ -57,7 +58,7 @@ async function testVoice(s) {
   } catch {}
   chrome.tts.stop();
   await chrome.runtime.sendMessage({
-    type: 'ytlt:speak', id: 0, text, lang: s.targetLang, rate: s.voiceRate, voiceName: $('voiceName').value
+    type: 'ytlt:speak', id: 0, text, lang: s.targetLang, rate: s.voiceRate, voiceName: $('voiceName').value, volume: s.voiceVolume
   }).catch(() => {});
   button.disabled = false;
   button.textContent = '▶ Test';
@@ -231,7 +232,7 @@ async function testPiper(s) {
   const piper = chosenPiper(s);
   const res = await chrome.runtime.sendMessage({
     type: 'ytlt:speak', id: 0, text: await sampleText(s), lang: s.targetLang,
-    rate: s.voiceRate, baseRate: s.voiceRate, piper
+    rate: s.voiceRate, baseRate: s.voiceRate, piper, volume: s.voiceVolume
   }).catch((e) => ({ ok: false, error: String(e) }));
   if (res && res.fallback) $('piperNote').textContent = `Neural voice failed (${res.fallback}); played the system voice instead.`;
   else if (res && !res.ok) $('piperNote').textContent = `Couldn’t play: ${res.error}`;

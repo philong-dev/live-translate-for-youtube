@@ -119,10 +119,11 @@ try {
   const sw = await attach(swT.targetId);
   console.log('extension loaded', extId);
 
-  await evaluate(sw, `chrome.storage.sync.set({ listen: ${listenOn}, listenModel: '${model}', listenDevice: 'wasm', targetLang: '${target}', autoCC: true, voice: ${voiceOn}, ocr: ${ocrOn}, ocrScript: 'ch', ocrLine: '${opt('ocr-line', 'all')}' })`);
+  await evaluate(sw, `chrome.storage.sync.set({ listen: ${listenOn}, listenModel: '${model}', listenDevice: 'wasm', targetLang: '${target}', autoCC: true, voice: ${voiceOn}, voiceVolume: ${Number(opt('voice-volume', '1'))}, ocr: ${ocrOn}, ocrScript: 'ch', ocrLine: '${opt('ocr-line', 'all')}' })`);
   await evaluate(sw, `ensureOffscreen()`);
   const offT = (await targets()).find((t) => t.url.includes('offscreen.html'));
-  if (offT) await attach(offT.targetId);
+  const offS = offT ? await attach(offT.targetId) : null;
+  globalThis.__offS = offS;
   const workers = async () => (await targets()).filter((t) => t.type === 'worker');
   setTimeout(async () => { for (const w of await workers()) await attach(w.targetId).catch(() => {}); }, 1500);
   if (ocrOn) {
@@ -195,12 +196,17 @@ try {
       writeFileSync(join(root, 'dist', 'overlay-notice.png'), Buffer.from(data, 'base64'));
       console.log('overlay screenshot: dist/overlay-notice.png');
     }
+    if (voiceOn && globalThis.__offS) {
+      const v = await evaluate(globalThis.__offS, `typeof current !== 'undefined' && current && current.audio ? current.audio.volume : null`).catch(() => null);
+      if (v != null) globalThis.__voiceVols = [...new Set([...(globalThis.__voiceVols || []), v])];
+    }
     const key = view.rows.join(' || ');
     if (key && !seen.has(key)) { seen.add(key); console.log(`[${view.t}s]  ${view.rows.join('\n         -> ')}`); }
     if (view.paused && !view.ad && !view.ended) await evaluate(page, `document.querySelector('#movie_player').playVideo()`).catch(() => {});
   }
   console.log(`\n${seen.size} caption lines shown`);
   console.log('caption delay (ms):', JSON.stringify((await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return st.listen && st.listen.debug.lag; })()`))));
+  if (voiceOn) console.log('voice playback volumes seen:', JSON.stringify(globalThis.__voiceVols || []));
   if (voiceOn) console.log('lowest video volume while speaking:', await evaluate(page, 'window.__minVol'), '| voice status:', JSON.stringify(await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return { missing: st.voiceMissing, fallback: st.voiceFallback }; })()`)));
   if (args.includes('--shot') || process.argv.includes('--shot')) {
     const { targetId: popId } = await send('Target.createTarget', { url: `chrome-extension://${extId}/popup/popup.html` });

@@ -175,6 +175,12 @@ async function toOffscreen(msg) {
   return chrome.runtime.sendMessage({ ...msg, target: 'offscreen' });
 }
 
+/** Voice-over loudness from a speak message: 0..1, default full. */
+function voiceVolume(msg) {
+  const v = Number(msg.volume);
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+}
+
 function validPiperVoice(v) {
   return v && typeof v.key === 'string' && typeof v.model === 'string' && typeof v.config === 'string';
 }
@@ -190,6 +196,7 @@ function piperItem(msg, sender) {
     baseRate,
     extraSpeed: rate / baseRate,
     enqueue: !!msg.enqueue,
+    volume: voiceVolume(msg),
     tabId: sender.tab ? sender.tab.id : null,
     frameId: sender.frameId
   };
@@ -235,6 +242,7 @@ function googleItem(msg, sender) {
     baseRate: 1,
     extraSpeed: Math.min(2.5, Math.max(0.5, Number(msg.rate) || 1)), // played faster, same pitch
     enqueue: !!msg.enqueue,
+    volume: voiceVolume(msg),
     tabId: sender.tab ? sender.tab.id : null,
     frameId: sender.frameId
   };
@@ -250,6 +258,7 @@ async function speakSystem(msg, sender) {
     voiceName: voice.voiceName,
     lang: voice.lang,
     rate,
+    volume: voiceVolume(msg),
     enqueue: !!msg.enqueue, // true: let the current line finish first
     onEvent: (event) => {
       if (!['start', 'end', 'interrupted', 'cancelled', 'error'].includes(event.type) || tabId == null) return;
