@@ -316,7 +316,7 @@ chrome.runtime.onMessage.addListener((msg) => {
   $('listenNote').textContent = `Downloading… ${mb(msg.loaded)} of ${mb(msg.total)}`;
 });
 
-// ---- Subtitles in the picture (OCR) --------------------------------------------
+// ---- Hard-coded / burned-in subtitles (OCR) --------------------------------------------
 let ocrStored = new Set();
 let ocrBusy = '';
 const ocrCall = (msg) => chrome.runtime.sendMessage({ type: 'ytlt:ocr', ...msg }).catch((e) => ({ ok: false, error: String(e) }));
@@ -538,10 +538,10 @@ function describe(st) {
   }
   if (st.mode === 'ocr' && st.ocr) {
     const o = st.ocr;
-    if (o.state === 'missing') return ['warn', 'Subtitles in the picture: download the reader below to start.'];
-    if (st.error) return ['warn', `Subtitles in the picture: ${st.error}`];
-    if (o.state !== 'ready') return ['idle', 'Subtitles in the picture: starting…'];
-    let text = `Reading the subtitles in the picture → ${to}`;
+    if (o.state === 'missing') return ['warn', 'Hard-coded subtitles: download the reader below to start.'];
+    if (st.error) return ['warn', `Hard-coded subtitles: ${st.error}`];
+    if (o.state !== 'ready') return ['idle', 'Hard-coded subtitles: starting…'];
+    let text = `Reading the hard-coded subtitles → ${to}`;
     if (o.lines) text += ` · ${o.lines} lines`;
     if (o.ms) text += ` · ${(o.ms / 1000).toFixed(2)} s per frame on ${o.device === 'webgpu' ? 'GPU' : 'CPU'}`;
     return ['ok', text];

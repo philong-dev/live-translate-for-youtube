@@ -73,7 +73,7 @@
   const OCR_EVERY_MS = 250;    // at most this often
   const OCR_AFTER_MS = 2000;   // no CC button this long after the video starts -> read the picture
   const OCR_PROBE_MS = 30000;  // with auto-generated captions: look for subtitles in the picture this long
-  const OCR_NOTICE = '📝 Reading the subtitles in the picture (experimental).';
+  const OCR_NOTICE = '📝 Reading the hard-coded subtitles (experimental).';
   const ocr = {
     tracker: null, busy: false, lastAt: 0, sig: null, sigAt: 0, gen: 0, state: '', checkedAt: 0, script: '',
     error: '', ms: 0, device: '', cur: null, held: null, holdUntil: 0, total: 0, since: 0, found: 0, canvas: null, small: null,

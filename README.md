@@ -47,9 +47,9 @@ Popup settings:
 
 Speech is generated on the CPU, offline, and the next line is prepared while the current one plays. A neural voice that isn't downloaded yet falls back to the system voice.
 
-### Subtitles in the picture (burned-in subtitles) — prototype
+### Hard-coded / burned-in subtitles — prototype
 
-Tick **Subtitles in the picture**, pick the subtitle language and **Download** the reader (PaddleOCR PP-OCRv5,
+Tick **Hard-coded / burned-in subtitles**, pick the subtitle language and **Download** the reader (PaddleOCR PP-OCRv5,
 13–21 MB). The bottom 38% of the frame is read up to 4 times a second (only when it changes), on the GPU when
 available; `content/ocr.js` decides what is a subtitle (centred, confident, not a static logo) and when it
 changes or ends. Translations are shown just above the picture's subtitles. Test:

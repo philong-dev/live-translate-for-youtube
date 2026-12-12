@@ -57,31 +57,6 @@
     </section>
 
     <section>
-      <h2>Listen mode: videos without captions (experimental)</h2>
-      <p>Some videos have no captions at all. Tick <strong>Listen mode</strong>, choose a speech model and click <strong>Download</strong> once. When a video has no captions, the extension then listens to its sound, turns the speech into text on your computer (OpenAI Whisper, offline) and translates it like normal captions.</p>
-      <ul class="plain">
-        <li><strong>Listen mode is experimental.</strong> Accuracy depends on the video’s sound, and mistakes happen.</li>
-        <li><strong>For the least delay with Voice-over</strong>, choose <strong>System voices</strong> and set <strong>Max speed for long lines</strong> to about <strong>1.5×</strong> (or click <em>Apply</em> under Listen mode in the extension’s window). Neural voices sound nicer but start a little later.</li>
-        <li><strong>There is a delay.</strong> A sentence has to be heard before it can be turned into text, so captions run a few seconds behind the speaker. While someone is still talking you see the words so far, then the finished line.</li>
-        <li>It is much faster on your <strong>graphics card</strong>. If the extension says it runs on the processor, see <em>Listen mode captions come late</em> below.</li>
-        <li><strong>Fast</strong> keeps up best; <strong>Most accurate</strong> needs a graphics card. Set the <strong>Spoken language</strong> if detection gets it wrong.</li>
-        <li>Music and background noise are skipped. Singing may still be turned into text.</li>
-      </ul>
-    </section>
-
-    <section>
-      <h2>Subtitles in the picture (experimental)</h2>
-      <p>Many videos have subtitles drawn into the picture itself, which YouTube can’t see as captions. Tick <strong>Subtitles in the picture</strong>, choose the subtitles’ language and click <strong>Download</strong> once (about 13–21 MB). The extension then reads the bottom of the picture a few times a second on your computer (PaddleOCR, offline), translates each new subtitle and shows the translation just above it.</p>
-      <ul class="plain">
-        <li>It starts on videos without captions, and also replaces YouTube’s <em>auto-generated</em> captions when the picture has subtitles, since those are usually more accurate.</li>
-        <li>With both modes on, it looks for subtitles in the picture first and switches to <strong>Listen mode</strong> if none appear within about 20 seconds.</li>
-        <li>For subtitles with two lines in different languages (for example Chinese above English), choose under <strong>Subtitles in two languages</strong> which one to read: the Chinese/Japanese/Korean line, the English line, or simply the upper or lower line. With both lines, a line already in your language isn’t translated again.</li>
-        <li>Logos and channel names that never change are ignored. Text elsewhere in the picture can occasionally be picked up.</li>
-        <li>Vietnamese subtitles in the picture can’t be read accurately yet (tone marks are missing from the reader).</li>
-      </ul>
-    </section>
-
-    <section>
       <h2>Voice-over (optional)</h2>
       <p>Tick <strong>Voice-over</strong> to hear each translated line read aloud while the video plays more quietly underneath.</p>
       <ul class="plain">
@@ -92,6 +67,31 @@
       <figure>
         <img src="img/screenshot-3-voice-over.webp" alt="Voice-over settings with a neural voice selected" loading="lazy">
       </figure>
+    </section>
+
+    <section>
+      <h2>Hard-coded / burned-in subtitles (experimental)</h2>
+      <p>Many videos have subtitles drawn into the picture itself, which YouTube can’t see as captions. Tick <strong>Hard-coded / burned-in subtitles</strong>, choose the subtitles’ language and click <strong>Download</strong> once (about 13–21 MB). The extension then reads the bottom of the picture a few times a second on your computer (PaddleOCR, offline), translates each new subtitle and shows the translation just above it.</p>
+      <ul class="plain">
+        <li>It starts on videos without captions, and also replaces YouTube’s <em>auto-generated</em> captions when the picture has subtitles, since those are usually more accurate.</li>
+        <li>With both modes on, it looks for hard-coded subtitles first and switches to <strong>Listen mode</strong> if none appear within about 20 seconds.</li>
+        <li>For subtitles with two lines in different languages (for example Chinese above English), choose under <strong>Subtitles in two languages</strong> which one to read: the Chinese/Japanese/Korean line, the English line, or simply the upper or lower line. With both lines, a line already in your language isn’t translated again.</li>
+        <li>Logos and channel names that never change are ignored. Text elsewhere in the picture can occasionally be picked up.</li>
+        <li>Hard-coded Vietnamese subtitles can’t be read accurately yet (tone marks are missing from the reader).</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Listen mode: videos without captions (experimental)</h2>
+      <p>Some videos have no captions at all. Tick <strong>Listen mode</strong>, choose a speech model and click <strong>Download</strong> once. When a video has no captions, the extension then listens to its sound, turns the speech into text on your computer (OpenAI Whisper, offline) and translates it like normal captions.</p>
+      <ul class="plain">
+        <li><strong>Listen mode is experimental.</strong> Accuracy depends on the video’s sound, and mistakes happen.</li>
+        <li><strong>For the least delay with Voice-over</strong>, choose <strong>System voices</strong> and set <strong>Max speed for long lines</strong> to about <strong>1.5×</strong> (or click <em>Apply</em> under Listen mode in the extension’s window). Neural voices sound nicer but start a little later.</li>
+        <li><strong>There is a delay.</strong> A sentence has to be heard before it can be turned into text, so captions run a few seconds behind the speaker. While someone is still talking you see the words so far, then the finished line.</li>
+        <li>It is much faster on your <strong>graphics card</strong>. If the extension says it runs on the processor, see <em>Listen mode captions come late</em> below.</li>
+        <li><strong>Fast</strong> keeps up best; <strong>Most accurate</strong> needs a graphics card. Set the <strong>Spoken language</strong> if detection gets it wrong.</li>
+        <li>Music and background noise are skipped. Singing may still be turned into text.</li>
+      </ul>
     </section>
 
     <section>

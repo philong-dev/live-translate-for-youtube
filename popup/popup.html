@@ -108,6 +108,34 @@
 
     <section class="voice">
       <label class="check">
+        <input type="checkbox" id="ocr">
+        <span><strong>Hard-coded / burned-in subtitles</strong> <span class="badge">Experimental</span> — read subtitles that are part of the picture</span>
+      </label>
+      <div id="ocrOpts">
+        <p class="hint">For videos whose subtitles are part of the picture. They are read a few times a second, translated, and shown just above them. Also used instead of YouTube's auto-generated captions when the picture has subtitles.</p>
+        <div class="field">
+          <label class="label" for="ocrScript">Subtitle language</label>
+          <select id="ocrScript"></select>
+          <label class="label" for="ocrLine">Subtitles in two languages</label>
+          <select id="ocrLine">
+            <option value="all">Read both</option>
+            <option value="cjk">Read the Chinese / Japanese / Korean line</option>
+            <option value="latin">Read the English (Latin letters) line</option>
+            <option value="upper">Read the upper line</option>
+            <option value="lower">Read the lower line</option>
+          </select>
+          <div class="row">
+            <button type="button" id="ocrDownload" class="primary">Download</button>
+            <button type="button" id="ocrRemove" title="Delete this model from your computer">Delete</button>
+          </div>
+          <progress id="ocrProgress" max="1" value="0" hidden></progress>
+          <p class="hint" id="ocrNote"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="voice">
+      <label class="check">
         <input type="checkbox" id="listen">
         <span><strong>Listen mode</strong> <span class="badge">Experimental</span> — make captions from the sound when a video has none</span>
       </label>
@@ -138,34 +166,6 @@
               Turn on <em>Use graphics acceleration when available</em> in the browser’s <em>System</em> settings, then relaunch the browser.</p>
             <button type="button" id="openGpuSettings">Open browser settings</button>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="voice">
-      <label class="check">
-        <input type="checkbox" id="ocr">
-        <span><strong>Subtitles in the picture</strong> <span class="badge">Experimental</span> — read subtitles burned into the video</span>
-      </label>
-      <div id="ocrOpts">
-        <p class="hint">For videos whose subtitles are part of the picture. They are read a few times a second, translated, and shown just above them. Also used instead of YouTube's auto-generated captions when the picture has subtitles.</p>
-        <div class="field">
-          <label class="label" for="ocrScript">Subtitle language</label>
-          <select id="ocrScript"></select>
-          <label class="label" for="ocrLine">Subtitles in two languages</label>
-          <select id="ocrLine">
-            <option value="all">Read both</option>
-            <option value="cjk">Read the Chinese / Japanese / Korean line</option>
-            <option value="latin">Read the English (Latin letters) line</option>
-            <option value="upper">Read the upper line</option>
-            <option value="lower">Read the lower line</option>
-          </select>
-          <div class="row">
-            <button type="button" id="ocrDownload" class="primary">Download</button>
-            <button type="button" id="ocrRemove" title="Delete this model from your computer">Delete</button>
-          </div>
-          <progress id="ocrProgress" max="1" value="0" hidden></progress>
-          <p class="hint" id="ocrNote"></p>
         </div>
       </div>
     </section>
