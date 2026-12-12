@@ -3,3 +3,4 @@ dist/
 *.log
 test/fixtures/burned-subs.mp4
 test/fixtures/burned-subs-2line.mp4
+test/fixtures/burned-subs-fast.mp4

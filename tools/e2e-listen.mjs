@@ -207,7 +207,7 @@ try {
   console.log(`\n${seen.size} caption lines shown`);
   console.log('caption delay (ms):', JSON.stringify((await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return st.listen && st.listen.debug.lag; })()`))));
   if (voiceOn) console.log('voice playback volumes seen:', JSON.stringify(globalThis.__voiceVols || []));
-  if (voiceOn) console.log('lowest video volume while speaking:', await evaluate(page, 'window.__minVol'), '| voice status:', JSON.stringify(await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return { missing: st.voiceMissing, fallback: st.voiceFallback }; })()`)));
+  if (voiceOn) console.log('lowest video volume while speaking:', await evaluate(page, 'window.__minVol'), '| voice status:', JSON.stringify(await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return { missing: st.voiceMissing, fallback: st.voiceFallback, linesStartedSpeaking: st.voiceStarted }; })()`)));
   if (args.includes('--shot') || process.argv.includes('--shot')) {
     const { targetId: popId } = await send('Target.createTarget', { url: `chrome-extension://${extId}/popup/popup.html` });
     const pop = await attach(popId);

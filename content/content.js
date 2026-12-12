@@ -51,6 +51,7 @@
   let track = null;
   let mode = 'idle';          // 'idle' | 'track' | 'live' | 'listen' | 'ocr'
   let shownIdx = -1;
+  let shownUntil = 0; // keep a brief caption on screen until then
   let ccDoneFor = null;
 
   // Live mode
@@ -70,11 +71,13 @@
   // Burned-in subtitles (OCR)
   const OCR_BAND = 0.38;       // bottom part of the picture that is read
   const OCR_EVERY_MS = 250;    // at most this often
+  const OCR_AFTER_MS = 2000;   // no CC button this long after the video starts -> read the picture
   const OCR_PROBE_MS = 30000;  // with auto-generated captions: look for subtitles in the picture this long
   const OCR_NOTICE = '📝 Reading the subtitles in the picture (experimental).';
   const ocr = {
     tracker: null, busy: false, lastAt: 0, sig: null, sigAt: 0, gen: 0, state: '', checkedAt: 0, script: '',
-    error: '', ms: 0, device: '', cur: null, total: 0, since: 0, found: 0, canvas: null, small: null, noticeUntil: 0
+    error: '', ms: 0, device: '', cur: null, held: null, holdUntil: 0, total: 0, since: 0, found: 0, canvas: null, small: null,
+    noticeUntil: 0
   };
 
   // Voice-over
@@ -178,7 +181,9 @@
       gen: 0
     };
     resetTranslations(track);
-    if (mode === 'ocr') { render(); return; } // the picture's subtitles already took over
+    // The picture's subtitles took over from auto-generated captions: keep them. Real captions win otherwise.
+    if (mode === 'ocr' && track.auto && ocr.found >= 2) { render(); return; }
+    if (mode === 'ocr') stopOcr();
     stopListening();
     mode = 'track';
     shownIdx = -1;
@@ -334,7 +339,8 @@
   function shouldListen() {
     if (!(settings.listen || settings.ocr) || mode !== 'idle' || !video || video.paused || isAdShowing()) return false;
     const since = Date.now() - videoSince;
-    if (since > LISTEN_AFTER_MS && captionsState() === null) return true;
+    // Subtitles in the picture can be short: start reading sooner than Listen mode would.
+    if (since > (settings.ocr ? OCR_AFTER_MS : LISTEN_AFTER_MS) && captionsState() === null) return true;
     return since > LISTEN_FALLBACK_MS && !live.text;
   }
 
@@ -677,15 +683,23 @@
       ocr.cur = { text: ev.lines.join(' '), lines: ev.lines, top: ev.top, trans: '', at: Date.now(), spoken: false };
       translateOcr(ocr.cur);
     } else {
+      // Gone: keep a quick subtitle's translation up long enough to read (until the next one appears).
+      const cur = ocr.cur;
       ocr.cur = null;
+      if (cur) { ocr.held = cur; ocr.holdUntil = cur.at + minShowMs(cur.trans || cur.text); }
     }
     render();
+  }
+
+  /** How long a caption should stay on screen at least: time to read it, 1.5 s minimum. */
+  function minShowMs(text) {
+    return Math.max(1500, Math.min(5000, estimateSpeechMs(text || '') * 0.8));
   }
 
   async function translateOcr(cur) {
     const target = settings.targetLang;
     const res = await send({ type: 'ytlt:translate', texts: cur.lines, target });
-    if (target !== settings.targetLang || ocr.cur !== cur) return;
+    if (target !== settings.targetLang) return;
     if (!res || !res.ok || !res.translations) {
       ocr.error = (res && res.error) || 'Translation request failed';
       cur.trans = cur.text;
@@ -694,7 +708,8 @@
       const out = res.translations.filter((t, i) => t && norm(t) !== norm(cur.lines[i]));
       cur.trans = out.length ? out.join(' ') : cur.text;
     }
-    render();
+    if (ocr.cur === cur || ocr.held === cur) render();
+    // Read every subtitle, also one that was already replaced by the next (it is queued and read faster).
     if (!cur.spoken && settings.voice && video && !video.paused) {
       cur.spoken = true;
       speakText(cur.trans, Math.max(1500, estimateSpeechMs(cur.trans) * 0.9), null, null);
@@ -816,7 +831,8 @@
       const line = listen.interim || listen.lines[listen.shown];
       if (line) { orig = line.text; trans = line.trans; }
     } else if (settings.enabled && videoId && !isAdShowing() && mode === 'ocr') {
-      if (ocr.cur) trans = ocr.cur.trans; // the original is already in the picture
+      const cur = ocr.cur || (Date.now() < ocr.holdUntil ? ocr.held : null);
+      if (cur) trans = cur.trans; // the original is already in the picture
     } else if (settings.enabled && videoId && !isAdShowing() && captionsState() !== false) {
       if (mode === 'track' && track && shownIdx >= 0) {
         orig = track.groups[shownIdx].text;
@@ -832,7 +848,8 @@
         : mode === 'ocr' && Date.now() < ocr.noticeUntil ? OCR_NOTICE : '';
     setRow(rows.notice, notice, false);
     // OCR mode: sit just above the subtitles in the picture, so both can be read.
-    const above = mode === 'ocr' && ocr.cur ? ocrBottomPercent(ocr.cur.top) : null;
+    const shownOcr = mode === 'ocr' && (ocr.cur || (Date.now() < ocr.holdUntil ? ocr.held : null));
+    const above = shownOcr ? ocrBottomPercent(shownOcr.top) : null;
     if (above != null) {
       overlay.style.setProperty('--ytlt-bottom', above.toFixed(1) + '%');
       overlay.style.setProperty('--ytlt-controls', '0px'); // the picture's subtitles don't move with the controls
@@ -889,31 +906,31 @@
     const now = video.currentTime * 1000;
     const speed = video.playbackRate || 1;
     const remaining = (g.end - now) / speed;
-    const progress = (now - g.start) / Math.max(1, g.end - g.start);
-    if (progress > 0.5 && remaining < 1500) return; // too late to start this line
-    speakText(text, remaining, track.trans[idx + 1]);
+    // Short or late lines are still read (faster), never skipped.
+    speakText(text, Math.max(remaining, 600), track.trans[idx + 1]);
   }
 
   /** Read `text` aloud within about `remaining` ms; `nextText` (neural voices) is prepared meanwhile. */
   function speakText(text, remaining, nextText, line) {
     // Speed up for long lines, but never past the user's maximum.
     const natural = estimateSpeechMs(text);
-    // Still reading the previous line: this one waits, so read it faster to catch up.
-    if (voice.pending.size) remaining *= 0.7;
+    // Still reading earlier lines: this one waits, so read it faster to catch up.
+    remaining *= 0.75 ** Math.min(3, voice.pending.size);
     const base = Number(settings.voiceRate) || 1;
     const maxRate = Math.max(base, Number(settings.voiceMaxRate) || 1.4);
     const rate = Math.min(maxRate, Math.max(base, natural / Math.max(remaining, 700)));
-    // If the previous line is still being read, let it finish and queue this one;
-    // if we're already a line behind, cut in so the voice doesn't drift away from the video.
-    const enqueue = voice.pending.size === 1;
-    if (!enqueue) voice.pending.clear();
+    // Lines queue behind the one being read (so none is lost), up to 3; further behind than that,
+    // cut in so the voice doesn't drift too far from the video.
+    const enqueue = voice.pending.size > 0 && voice.pending.size <= 3;
+    if (!enqueue) { voice.pending.clear(); voice.busyUntil = 0; }
     const id = ++voice.id;
     if (line) voice.lines.set(id, line);
     if (voice.lines.size > 20) voice.lines.delete(voice.lines.keys().next().value);
     voice.pending.add(id);
     duck();
     clearTimeout(voice.safetyTimer);
-    voice.safetyTimer = setTimeout(() => { voice.pending.clear(); unduck(false); }, (natural / rate) * 2 + 4000);
+    voice.busyUntil = Math.max(Date.now(), voice.busyUntil || 0) + (natural / rate) * 1.5;
+    voice.safetyTimer = setTimeout(() => { voice.pending.clear(); voice.busyUntil = 0; unduck(false); }, voice.busyUntil - Date.now() + 4000);
     const target = settings.targetLang;
     const voiceName = (settings.voiceNames || {})[langKey(target)] || '';
     const piper = currentPiper();
@@ -972,7 +989,9 @@
     ocr.gen++;
     ocr.busy = false;
     ocr.cur = null;
+    ocr.held = null;
     ocr.sig = null;
+    shownUntil = 0;
     if (ocr.tracker) ocr.tracker.reset();
   };
   const onPause = () => { stopVoice(false); voice.spokenIdx = -1; };
@@ -1018,9 +1037,12 @@
     autoEnableCaptions();
     if (mode === 'track' && track) {
       const t = video.currentTime * 1000;
-      const idx = captionsState() === false || isAdShowing() ? -1 : Captions.findGroupIndex(track.groups, t);
+      let idx = captionsState() === false || isAdShowing() ? -1 : Captions.findGroupIndex(track.groups, t);
+      // A caption that was on screen only briefly stays until it could be read (or the next one starts).
+      if (idx < 0 && shownIdx >= 0 && Date.now() < shownUntil && !video.seeking) idx = shownIdx;
       if (idx !== shownIdx) {
         shownIdx = idx;
+        if (idx >= 0) shownUntil = Date.now() + minShowMs(track.trans[idx] || track.groups[idx].text);
         render();
         speakCurrent();
       }
@@ -1031,6 +1053,7 @@
       if (!settings.ocr) { stopOcr(); if (track) mode = 'track'; render(); return; }
       pollOcr(false);
       if (ocr.noticeUntil && Date.now() > ocr.noticeUntil) { ocr.noticeUntil = 0; render(); }
+      if (ocr.held && Date.now() >= ocr.holdUntil) { ocr.held = null; render(); }
       // No subtitles in the picture after a while: fall back to Listen mode if it is on.
       if (!track && settings.listen && !ocr.found && Date.now() - ocr.since > 20000) {
         stopOcr();
@@ -1099,6 +1122,7 @@
       cc: captionsState(),
       hasCaptions: btn ? btn.style.display !== 'none' : null,
       voice: settings.voice,
+      voiceStarted: voice.started || 0,
       voiceMissing: voice.missing,
       voiceFallback: voice.fallback
     };
@@ -1107,7 +1131,7 @@
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || !alive) return;
     if (msg.type === 'ytlt:ttsDone') {
-      if (msg.reason === 'start') { noteVoiceLag(voice.lines.get(msg.id)); return; }
+      if (msg.reason === 'start') { voice.started = (voice.started || 0) + 1; noteVoiceLag(voice.lines.get(msg.id)); return; }
       if (voice.pending.delete(msg.id) && !voice.pending.size) unduck(false);
       return;
     }
