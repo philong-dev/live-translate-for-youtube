@@ -1,0 +1,19 @@
+1
+00:00:02,000 --> 00:00:05,000
+今天我们去市场买一些新鲜的水果
+Today we went to the market
+
+2
+00:00:06,000 --> 00:00:09,000
+这些苹果看起来非常好吃
+These apples look tasty
+
+3
+00:00:10,000 --> 00:00:13,000
+老板说今天的价格很便宜
+The owner said prices are low
+
+4
+00:00:14,000 --> 00:00:17,000
+谢谢大家的观看，下次见
+Thanks for watching

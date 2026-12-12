@@ -119,7 +119,7 @@ try {
   const sw = await attach(swT.targetId);
   console.log('extension loaded', extId);
 
-  await evaluate(sw, `chrome.storage.sync.set({ listen: ${listenOn}, listenModel: '${model}', listenDevice: 'wasm', targetLang: '${target}', autoCC: true, voice: ${voiceOn}, ocr: ${ocrOn}, ocrScript: 'ch' })`);
+  await evaluate(sw, `chrome.storage.sync.set({ listen: ${listenOn}, listenModel: '${model}', listenDevice: 'wasm', targetLang: '${target}', autoCC: true, voice: ${voiceOn}, ocr: ${ocrOn}, ocrScript: 'ch', ocrLine: '${opt('ocr-line', 'all')}' })`);
   await evaluate(sw, `ensureOffscreen()`);
   const offT = (await targets()).find((t) => t.url.includes('offscreen.html'));
   if (offT) await attach(offT.targetId);

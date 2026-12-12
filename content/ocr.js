@@ -24,9 +24,24 @@
     return 1 - prev[b.length] / Math.max(a.length, b.length);
   }
 
+  /** 'cjk' if most of the text is Chinese/Japanese/Korean characters (each counts like a short word), 'latin' if most are a–z (with accents), else 'other'. */
+  function scriptOf(text) {
+    let cjk = 0, latin = 0, other = 0;
+    for (const ch of text) {
+      if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(ch)) cjk += 3; // one character is about a word
+      else if (/\p{Script=Latin}/u.test(ch)) latin++;
+      else if (/\p{L}/u.test(ch)) other++;
+    }
+    const most = Math.max(cjk, latin, other);
+    if (!most) return 'other';
+    return most === cjk ? 'cjk' : most === latin ? 'latin' : 'other';
+  }
+
   /**
    * Tracks subtitles across frames. update() takes OCR lines ({ text, score, box } with box in
-   * 0..1 fractions of the frame) and returns null or an event:
+   * 0..1 fractions of the frame) and `pick`, which line(s) of two-language subtitles to read:
+   * 'all', 'cjk' (Chinese/Japanese/Korean characters), 'latin' (English etc.), 'upper' or 'lower'.
+   * Returns null or an event:
    *   { type: 'show', text, lines, top }  a new subtitle (top = its top edge, fraction of frame height)
    *   { type: 'hide' }                    the subtitle is gone
    */
@@ -43,13 +58,20 @@
       return now - s.first > staticMs;
     }
 
-    function update(lines, now) {
+    function update(lines, now, pick = 'all') {
       for (const [t, s] of seen) if (now - s.last > 60000) seen.delete(t);
       const kept = lines.filter((l) => {
         const cx = l.box.x + l.box.w / 2;
         return l.score >= minScore && cx > 0.2 && cx < 0.8 && /[\p{L}\p{N}]/u.test(l.text) && l.text.length >= 2 &&
           !isStatic(l.text, now);
       });
+      kept.sort((a, b) => a.box.y - b.box.y); // top to bottom
+      if (pick === 'cjk' || pick === 'latin') {
+        // By writing system, so a subtitle wrapped onto two lines in one language is still read whole.
+        for (let i = kept.length - 1; i >= 0; i--) if (scriptOf(kept[i].text) !== pick) kept.splice(i, 1);
+      } else if (pick !== 'all' && kept.length > 1) {
+        kept.splice(0, kept.length, pick === 'upper' ? kept[0] : kept[kept.length - 1]);
+      }
       if (!kept.length) {
         if (current && ++empty >= hideAfter) { current = null; empty = 0; return { type: 'hide' }; }
         return null;
@@ -70,5 +92,5 @@
     return { update, get current() { return current; }, reset() { current = null; empty = 0; } };
   }
 
-  root.YTLTOcr = { similarity, createTracker };
+  root.YTLTOcr = { similarity, scriptOf, createTracker };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

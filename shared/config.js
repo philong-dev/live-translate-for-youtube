@@ -60,6 +60,7 @@
     listenLang: '',        // spoken language ('' = detect)
     listenDevice: '',      // '' = graphics card if available, 'wasm' = processor only (Listen mode and OCR)
     ocr: false,            // read subtitles burned into the picture (OCR)
+    ocrLine: 'all',        // two-line subtitles: read 'all' | 'upper' | 'lower'
     ocrScript: 'ch'        // OCR model: 'ch' (Chinese/English/Japanese) | 'latin' | 'korean' | 'cyrillic' | ...
   };
 

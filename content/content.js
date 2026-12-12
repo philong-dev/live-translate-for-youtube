@@ -122,6 +122,7 @@
     if (!settings.targetLang) settings.targetLang = browserLang();
     styleOverlay();
     if (prev.targetLang !== settings.targetLang) onTargetChanged();
+    if (prev.ocrLine !== settings.ocrLine && ocr.tracker) { ocr.tracker.reset(); ocr.cur = null; ocr.sig = null; } // read the chosen line from now on
     if (!settings.enabled || !settings.voice) stopVoice(true);
     if (settings.enabled && !prev.enabled) { ccDoneFor = null; videoSince = Date.now(); }
     render();
@@ -663,7 +664,7 @@
         y: 1 - OCR_BAND + (l.box.y / res.height) * OCR_BAND, h: (l.box.h / res.height) * OCR_BAND
       }
     }));
-    const ev = ocr.tracker.update(lines, Date.now());
+    const ev = ocr.tracker.update(lines, Date.now(), settings.ocrLine);
     if (!ev) return;
     if (ev.type === 'show') {
       ocr.found++;

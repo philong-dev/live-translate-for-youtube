@@ -361,6 +361,8 @@ async function initOcr(s) {
   for (const [key, label] of OCR_SCRIPTS) select.add(new Option(label, key));
   select.value = s.ocrScript || 'ch';
   select.addEventListener('change', () => { s.ocrScript = select.value; save({ ocrScript: select.value }); updateOcrControls(s); });
+  $('ocrLine').value = s.ocrLine || 'all';
+  $('ocrLine').addEventListener('change', () => { s.ocrLine = $('ocrLine').value; save({ ocrLine: s.ocrLine }); });
   $('ocrDownload').addEventListener('click', () => downloadOcr(s));
   $('ocrRemove').addEventListener('click', async () => {
     const res = await ocrCall({ cmd: 'remove', script: s.ocrScript });

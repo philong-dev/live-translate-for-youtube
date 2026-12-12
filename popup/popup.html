@@ -148,6 +148,14 @@
         <div class="field">
           <label class="label" for="ocrScript">Subtitle language</label>
           <select id="ocrScript"></select>
+          <label class="label" for="ocrLine">Subtitles in two languages</label>
+          <select id="ocrLine">
+            <option value="all">Read both</option>
+            <option value="cjk">Read the Chinese / Japanese / Korean line</option>
+            <option value="latin">Read the English (Latin letters) line</option>
+            <option value="upper">Read the upper line</option>
+            <option value="lower">Read the lower line</option>
+          </select>
           <div class="row">
             <button type="button" id="ocrDownload" class="primary">Download</button>
             <button type="button" id="ocrRemove" title="Delete this model from your computer">Delete</button>
