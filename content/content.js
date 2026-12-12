@@ -55,6 +55,7 @@
   // Listen mode
   const LISTEN_AFTER_MS = 3500;   // no CC button this long after the video starts -> listen
   const LISTEN_FALLBACK_MS = 9000; // CC button but still no captions after this long -> listen
+  const LISTEN_NOTICE = '🎧 No captions: listening to the video. Captions will run a few seconds behind the speaker.';
   const listen = {
     tap: null, model: '', state: '', error: '', device: '', ms: 0, checkedAt: 0,
     cursor: null, busy: false, gen: 0, lines: [], shown: -1, skipped: 0, next: 0, since: 0,
@@ -369,7 +370,8 @@
     const cut = flush ? pcm.length : Listen.findCut(pcm, rate);
     if (cut <= 0) {
       // Mid-sentence: show what has been said so far, refreshed as more is said.
-      if (pcm.length - listen.interimLen >= rate * 0.8 && Listen.hasSpeech(pcm, rate)) {
+      const step = Math.min(1.2, Math.max(0.4, ((listen.ms || 800) / 1000) * 1.2));
+      if (pcm.length - listen.interimLen >= rate * step && Listen.hasSpeech(pcm, rate)) {
         listen.interimLen = pcm.length;
         transcribe(pcm, listen.cursor, now, true);
       }
@@ -538,7 +540,7 @@
       overlay.appendChild(row);
       return { row, span, text: '' };
     };
-    rows = { orig: makeRow('ytlt-orig'), trans: makeRow('ytlt-trans') };
+    rows = { notice: makeRow('ytlt-notice'), orig: makeRow('ytlt-orig'), trans: makeRow('ytlt-trans') };
     player.appendChild(overlay);
     styleOverlay();
   }
@@ -598,12 +600,15 @@
         trans = live.trans;
       }
     }
+    // Once per video in Listen mode: where these captions come from, and that they run behind.
+    const notice = settings.enabled && mode === 'listen' && !isAdShowing() && Date.now() < listen.noticeUntil ? LISTEN_NOTICE : '';
+    setRow(rows.notice, notice, false);
     const pending = !!orig && !trans;
     const same = !!trans && norm(trans) === norm(orig);
     const showOrig = !!orig && (pending || (settings.display === 'dual' && !same));
     setRow(rows.orig, showOrig ? orig : '', pending);
     setRow(rows.trans, trans, false);
-    overlay.classList.toggle('ytlt-visible', showOrig || !!trans);
+    overlay.classList.toggle('ytlt-visible', showOrig || !!trans || !!notice);
     syncNativeCaptions();
   }
 
@@ -776,6 +781,7 @@
       pollListen();
       const idx = listenIndex();
       if (idx !== listen.shown) { listen.shown = idx; render(); }
+      if (listen.noticeUntil && Date.now() > listen.noticeUntil) { listen.noticeUntil = 0; render(); }
     } else {
       pollLiveCaptions();
       if (settings.listen && mode === 'idle') {
@@ -785,6 +791,7 @@
       }
       if (shouldListen()) {
         mode = 'listen';
+        listen.noticeUntil = Date.now() + 6000;
         listen.state = '';
         listen.cursor = listen.tap ? listen.tap.earliest() : null;
       }

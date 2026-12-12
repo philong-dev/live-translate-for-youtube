@@ -62,6 +62,13 @@
   font-weight: 500;
 }
 
+/* Listen mode's one-time notice above the captions. */
+.ytlt-notice .ytlt-text {
+  color: #d8d8d8;
+  background: rgba(8, 8, 8, 0.55);
+  font-size: 0.62em;
+}
+
 /* Original shown while its translation is still on the way. */
 .ytlt-orig.ytlt-pending .ytlt-text {
   color: #bdbdbd;

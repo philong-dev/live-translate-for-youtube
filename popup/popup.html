@@ -108,6 +108,7 @@
         <span><strong>Listen mode</strong> — make captions from the sound when a video has none</span>
       </label>
       <div id="listenOpts">
+        <p class="hint">Captions run a few seconds behind the speaker, because each sentence is heard before it can be turned into text. A graphics card makes the delay shorter.</p>
         <label class="field">
           <span class="label">Spoken language</span>
           <select id="listenLang"></select>
@@ -127,6 +128,11 @@
           </div>
           <progress id="listenProgress" max="1" value="0" hidden></progress>
           <p class="hint" id="listenNote"></p>
+          <div class="tip" id="gpuTip" hidden>
+            <p><strong>Your graphics card is switched off in this browser</strong>, so Listen mode runs on the processor and captions come late.
+              Turn on <em>Use graphics acceleration when available</em> in the browser’s <em>System</em> settings, then relaunch the browser.</p>
+            <button type="button" id="openGpuSettings">Open browser settings</button>
+          </div>
         </div>
       </div>
     </section>

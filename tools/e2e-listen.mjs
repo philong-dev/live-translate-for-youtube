@@ -170,6 +170,12 @@ try {
     const s = JSON.stringify({ mode: st && st.mode, state: l && l.state, device: l && l.device, threads: l && l.threads, ms: l && l.ms, lines: l && l.lines, skipped: l && l.skipped, error: st && st.error });
     if (s !== lastStatus) { console.log(`[${view.t}s] status ${s} ${st && st.err || ""}`); lastStatus = s; }
     if (Math.round((until - Date.now()) / 1000) % 15 === 0) console.log(`[${view.t}s] player ${view.st || ''} buffered ${view.buf} debug ${JSON.stringify(st && st.listen && st.listen.debug)}`);
+    if (process.argv.includes('--shot') && !globalThis.__noticeShot && view.rows.length > 1 && view.rows[0].startsWith('🎧')) {
+      globalThis.__noticeShot = true;
+      const { data } = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 870, height: 500, scale: 1 } }, page);
+      writeFileSync(join(root, 'dist', 'overlay-notice.png'), Buffer.from(data, 'base64'));
+      console.log('overlay screenshot: dist/overlay-notice.png');
+    }
     const key = view.rows.join(' || ');
     if (key && !seen.has(key)) { seen.add(key); console.log(`[${view.t}s]  ${view.rows.join('\n         -> ')}`); }
     if (view.paused && !view.ad && !view.ended) await evaluate(page, `document.querySelector('#movie_player').playVideo()`).catch(() => {});
@@ -181,6 +187,7 @@ try {
     const pop = await attach(popId);
     await send('Emulation.setDeviceMetricsOverride', { width: 380, height: 1200, deviceScaleFactor: 1, mobile: false }, pop);
     await sleep(2500);
+    if (process.argv.includes('--show-tip')) await evaluate(pop, `document.getElementById('gpuTip').hidden = false; true`);
     await evaluate(pop, `document.getElementById('listenOpts').scrollIntoView(); true`);
     const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }, pop);
     const file = join(root, 'dist', 'popup-listen.png');

@@ -282,6 +282,7 @@ function updateListenControls(s) {
     : listenGpu === true ? `Runs on your graphics card${gpu}, offline.`
     : listenGpu === false ? `Runs on the processor, offline (no graphics card: ${listenGpuWhy || 'unavailable'}).`
       : 'Runs offline.';
+  $('gpuTip').hidden = !(listenGpu === false && s.listenDevice !== 'wasm');
   $('listenNote').textContent = have
     ? `Ready. Captions appear a few seconds after the words are spoken. ${where}`
     : `Turns speech into text on your computer (OpenAI Whisper). Download a model once to use Listen mode. ${where}`;
@@ -327,6 +328,10 @@ async function initListen(s) {
   const device = $('listenDevice');
   device.value = s.listenDevice || '';
   device.addEventListener('change', () => { s.listenDevice = device.value; save({ listenDevice: device.value }); updateListenControls(s); });
+  $('openGpuSettings').addEventListener('click', () => {
+    const edge = navigator.userAgent.includes(' Edg/');
+    chrome.tabs.create({ url: edge ? 'edge://settings/system' : 'chrome://settings/system' });
+  });
   $('listenDownload').addEventListener('click', () => downloadListen(s));
   $('listenRemove').addEventListener('click', () => removeListen(s));
   updateListenControls(s);
@@ -467,6 +472,7 @@ function describe(st) {
     if (l.lines) text += ` · ${l.lines} lines`;
     if (l.ms) text += ` · ${(l.ms / 1000).toFixed(1)} s per line on ${l.device === 'webgpu' ? 'GPU' : 'CPU'}`;
     if (l.skipped) text += ' · falling behind, try a smaller model';
+    if (l.device === 'wasm' && listenGpu === false) text += ' · turn on graphics acceleration (below) for faster captions';
     return ['ok', text];
   }
   if (st.hasCaptions === false) {

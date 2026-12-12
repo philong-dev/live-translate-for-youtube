@@ -57,6 +57,17 @@
     </section>
 
     <section>
+      <h2>Listen mode: videos without captions (optional)</h2>
+      <p>Some videos have no captions at all. Tick <strong>Listen mode</strong>, choose a speech model and click <strong>Download</strong> once. When a video has no captions, the extension then listens to its sound, turns the speech into text on your computer (OpenAI Whisper, offline) and translates it like normal captions.</p>
+      <ul class="plain">
+        <li><strong>There is a delay.</strong> A sentence has to be heard before it can be turned into text, so captions run a few seconds behind the speaker. While someone is still talking you see the words so far, then the finished line.</li>
+        <li>It is much faster on your <strong>graphics card</strong>. If the extension says it runs on the processor, see <em>Listen mode captions come late</em> below.</li>
+        <li><strong>Fast</strong> keeps up best; <strong>Most accurate</strong> needs a graphics card. Set the <strong>Spoken language</strong> if detection gets it wrong.</li>
+        <li>Music and background noise are skipped. Singing may still be turned into text.</li>
+      </ul>
+    </section>
+
+    <section>
       <h2>Voice-over (optional)</h2>
       <p>Tick <strong>Voice-over</strong> to hear each translated line read aloud while the video plays more quietly underneath.</p>
       <ul class="plain">
@@ -75,7 +86,7 @@
       <details>
         <summary>No translated subtitles appear</summary>
         <ul>
-          <li>Make sure the video <strong>has captions</strong>: the <strong>CC</strong> button on the player must be available. Videos without any captions can’t be translated.</li>
+          <li>Make sure the video <strong>has captions</strong>: the <strong>CC</strong> button on the player must be available. For videos without any captions, turn on <strong>Listen mode</strong> (see below).</li>
           <li>Press <strong>CC</strong> on the player. If it’s off, the translation is hidden too.</li>
           <li>If YouTube was already open when you installed the extension, <strong>refresh the tab</strong>.</li>
           <li>Check that the switch at the top of the extension’s window is <strong>on</strong>.</li>
@@ -102,6 +113,17 @@
       <details>
         <summary>What is the neural voice download?</summary>
         <p>Neural voices are files from the open-source <a href="https://github.com/rhasspy/piper" target="_blank" rel="noopener">Piper</a> project, downloaded once from Hugging Face and stored inside the extension. Speech is then generated on your computer, offline. Remove a voice with <strong>Delete</strong> in the extension’s window.</p>
+      </details>
+
+      <details>
+        <summary>Listen mode captions come late, or it says “on CPU”</summary>
+        <p>Listen mode turns the video’s speech into text on your computer. It is several times faster on your <strong>graphics card</strong>, but browsers only allow that with hardware acceleration switched on:</p>
+        <ol>
+          <li>Open <code>chrome://settings/system</code> (in Edge: <code>edge://settings/system</code>), or press <em>Open browser settings</em> in the extension’s window.</li>
+          <li>Turn on <strong>Use graphics acceleration when available</strong> (Edge: <em>Use hardware acceleration when available</em>).</li>
+          <li>Click <strong>Relaunch</strong>. Your tabs come back.</li>
+        </ol>
+        <p>To check, open <code>chrome://gpu</code>: <em>WebGPU</em> should say <em>Hardware accelerated</em>. If it is on and still says “Software only”, update your graphics driver. Until then, choose the <strong>Fast</strong> speech model.</p>
       </details>
 
       <details>
