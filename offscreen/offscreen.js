@@ -165,10 +165,66 @@ async function playNext() {
 }
 
 // ---------------------------------------------------------------------------
+// Listen mode: speech recognition (Whisper) in its own worker, started on first use
+// ---------------------------------------------------------------------------
+let listenWorker = null;
+const listenCalls = new Map();
+
+function listenCall(cmd, args = {}, onProgress) {
+  if (!listenWorker) {
+    listenWorker = new Worker('whisper-worker.js', { type: 'module' });
+    listenWorker.onmessage = ({ data }) => {
+      const c = listenCalls.get(data.id);
+      if (!c) return;
+      if (data.progress) { if (c.onProgress) c.onProgress(data.progress); return; }
+      listenCalls.delete(data.id);
+      if (data.ok) c.resolve(data.result);
+      else c.reject(new Error(data.error));
+    };
+    listenWorker.onerror = (e) => {
+      for (const c of listenCalls.values()) c.reject(new Error(e.message || 'Speech recognition crashed'));
+      listenCalls.clear();
+      listenWorker = null;
+    };
+  }
+  return new Promise((resolve, reject) => {
+    const id = nextCall++;
+    listenCalls.set(id, { resolve, reject, onProgress });
+    listenWorker.postMessage({ id, cmd, ...args });
+  });
+}
+
+/** base64 16-bit PCM (from the content script) -> Float32Array */
+function decodePcm(b64) {
+  const bin = atob(b64);
+  const out = new Float32Array(bin.length >> 1);
+  for (let i = 0; i < out.length; i++) {
+    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    if (v & 0x8000) v -= 0x10000;
+    out[i] = v / 32768;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Messages from background.js
 // ---------------------------------------------------------------------------
 async function handle(msg) {
   switch (msg.cmd) {
+    case 'listen-stored':
+      return { ok: true, ...(await listenCall('stored')) };
+    case 'listen-load': {
+      const r = await listenCall('load', { model: msg.model, device: msg.device }, (p) => {
+        chrome.runtime.sendMessage({ type: 'ytlt:listenProgress', model: msg.model, ...p }).catch(() => {});
+      });
+      return { ok: true, ...r };
+    }
+    case 'listen-remove':
+      return { ok: true, ...(await listenCall('remove', { model: msg.model })) };
+    case 'listen-transcribe': {
+      const pcm = decodePcm(msg.pcm);
+      return { ok: true, ...(await listenCall('transcribe', { model: msg.model, device: msg.device, pcm, language: msg.language })) };
+    }
     case 'speak': {
       await storedReady;
       if (msg.item.engine !== 'google' && !stored.has(msg.item.voice.key)) return { ok: false, error: 'not-downloaded' };

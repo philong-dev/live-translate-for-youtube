@@ -1,5 +1,6 @@
 /* Popup: edit settings (saved to chrome.storage.sync, applied live) and show tab status. */
-const { DEFAULTS, LANGUAGES, resolveLang, languageName, langKey, voiceScore, hasGoogleVoice, GOOGLE_VOICE, UNSUPPORTED_PIPER } = YTLT;
+const { DEFAULTS, LANGUAGES, resolveLang, languageName, langKey, voiceScore, hasGoogleVoice, GOOGLE_VOICE, UNSUPPORTED_PIPER,
+  LISTEN_MODELS, whisperLang } = YTLT;
 const $ = (id) => document.getElementById(id);
 
 const RANGES = {
@@ -256,6 +257,77 @@ async function initPiper(s) {
   fillPiper(s);
 }
 
+// ---- Listen mode (speech recognition) ------------------------------------------
+let listenStored = new Set();
+let listenGpu = null;
+let listenBusy = '';
+
+const listenCall = (msg) => chrome.runtime.sendMessage({ type: 'ytlt:listen', ...msg }).catch((e) => ({ ok: false, error: String(e) }));
+
+function updateListenControls(s) {
+  const model = s.listenModel;
+  const have = listenStored.has(model);
+  $('listenDownload').hidden = have;
+  $('listenDownload').disabled = !!listenBusy;
+  $('listenRemove').hidden = !have || !!listenBusy;
+  for (const o of $('listenModel').options) {
+    const base = LISTEN_MODELS.find(([k]) => k === o.value)[1];
+    o.textContent = base + (listenStored.has(o.value) ? ' ✓' : '');
+  }
+  if (listenBusy) return;
+  const where = listenGpu === false
+    ? 'No GPU access in this browser, so it runs on the processor; choose the fastest model.'
+    : 'Runs on your graphics card, offline.';
+  $('listenNote').textContent = have
+    ? `Ready. Captions appear a few seconds after the words are spoken. ${where}`
+    : `Turns speech into text on your computer (OpenAI Whisper). Download a model once to use Listen mode. ${where}`;
+}
+
+async function downloadListen(s) {
+  if (listenBusy) return;
+  listenBusy = s.listenModel;
+  $('listenProgress').hidden = false;
+  $('listenProgress').removeAttribute('value');
+  $('listenNote').textContent = 'Downloading…';
+  updateListenControls(s);
+  const res = await listenCall({ cmd: 'load', model: s.listenModel, device: s.listenDevice });
+  listenBusy = '';
+  $('listenProgress').hidden = true;
+  if (res && res.ok) listenStored = new Set(res.stored);
+  updateListenControls(s);
+  if (!res || !res.ok) $('listenNote').textContent = `Download failed: ${(res && res.error) || 'unknown error'}`;
+}
+
+async function removeListen(s) {
+  const res = await listenCall({ cmd: 'remove', model: s.listenModel });
+  if (res && res.ok) listenStored = new Set(res.stored);
+  updateListenControls(s);
+}
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (!msg || msg.type !== 'ytlt:listenProgress' || msg.model !== listenBusy || !msg.total) return;
+  $('listenProgress').value = Math.min(1, msg.loaded / msg.total);
+  $('listenNote').textContent = `Downloading… ${mb(msg.loaded)} of ${mb(msg.total)}`;
+});
+
+async function initListen(s) {
+  const lang = $('listenLang');
+  lang.add(new Option('Detect automatically', ''));
+  for (const [code, name] of LANGUAGES) if (whisperLang(code)) lang.add(new Option(name, code));
+  lang.value = s.listenLang || '';
+  lang.addEventListener('change', () => { s.listenLang = lang.value; save({ listenLang: lang.value }); });
+  const model = $('listenModel');
+  for (const [key, label] of LISTEN_MODELS) model.add(new Option(label, key));
+  model.value = s.listenModel;
+  model.addEventListener('change', () => { s.listenModel = model.value; save({ listenModel: model.value }); updateListenControls(s); });
+  $('listenDownload').addEventListener('click', () => downloadListen(s));
+  $('listenRemove').addEventListener('click', () => removeListen(s));
+  updateListenControls(s);
+  const res = await listenCall({ cmd: 'stored' });
+  if (res && res.ok) { listenStored = new Set(res.stored); listenGpu = !!res.webgpu; }
+  updateListenControls(s);
+}
+
 // ---- Settings ------------------------------------------------------------------
 function save(patch) {
   chrome.storage.sync.set(patch);
@@ -264,6 +336,7 @@ function save(patch) {
 function reflect(s) {
   document.body.classList.toggle('off', !s.enabled);
   $('voiceOpts').hidden = !s.voice;
+  $('listenOpts').hidden = !s.listen;
   $('systemBox').hidden = s.voiceEngine === 'piper';
   $('piperBox').hidden = s.voiceEngine !== 'piper';
 }
@@ -321,7 +394,8 @@ async function init() {
   $('piperRemove').addEventListener('click', () => removePiper(s));
   $('piperTest').addEventListener('click', () => testPiper(s));
   initPiper(s);
-  for (const key of ['enabled', 'autoCC', 'voice']) {
+  initListen(s);
+  for (const key of ['enabled', 'autoCC', 'voice', 'listen']) {
     $(key).checked = s[key];
     $(key).addEventListener('change', () => {
       s[key] = $(key).checked;
@@ -377,7 +451,20 @@ function describe(st) {
     if (st.error) return ['warn', `Translation service problem (${st.error})`];
     return ['ok', `Live mode: translating on-screen captions to ${to}.`];
   }
-  if (st.hasCaptions === false) return ['warn', 'This video has no captions, so there is nothing to translate.'];
+  if (st.mode === 'listen' && st.listen) {
+    const l = st.listen;
+    if (l.state === 'missing') return ['warn', 'Listen mode: download a speech model below to start.'];
+    if (st.error) return ['warn', `Listen mode problem: ${st.error}`];
+    if (l.state !== 'ready') return ['idle', 'Listen mode: starting…'];
+    let text = `Listen mode: no captions, listening to the video → ${to}`;
+    if (l.lines) text += ` · ${l.lines} lines`;
+    if (l.ms) text += ` · ${(l.ms / 1000).toFixed(1)} s per line on ${l.device === 'webgpu' ? 'GPU' : 'CPU'}`;
+    if (l.skipped) text += ' · falling behind, try a smaller model';
+    return ['ok', text];
+  }
+  if (st.hasCaptions === false) {
+    return ['warn', 'This video has no captions. Turn on Listen mode below to make them from the sound.'];
+  }
   if (st.cc === false) return ['idle', 'Press CC on the player to start translating.'];
   return ['idle', 'Waiting for captions…'];
 }

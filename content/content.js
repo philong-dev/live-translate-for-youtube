@@ -5,14 +5,19 @@
      downloaded. We regroup it into sentences, translate ahead of the playhead in batches
      and show each translation exactly in sync with the video.
    - "live" mode (fallback, e.g. live streams): read the captions YouTube is currently
-     drawing on screen and translate them as they change. */
+     drawing on screen and translate them as they change.
+   - "listen" mode (opt-in, videos without any captions): listen to the video's sound,
+     turn speech into text on this computer (Whisper, in the offscreen page) and translate
+     that. Lines appear a few seconds after they are spoken. */
 (() => {
   'use strict';
   if (window.__ytltContent) return;
   window.__ytltContent = true;
 
-  const { DEFAULTS, resolveLang, sameLanguage, langKey } = globalThis.YTLT;
+  const { DEFAULTS, resolveLang, sameLanguage, langKey, whisperLang } = globalThis.YTLT;
   const Captions = globalThis.YTLTCaptions;
+  const Listen = globalThis.YTLTListen;
+  const Audio16 = globalThis.YTLTAudio;
 
   const TICK_MS = 120;
   const CHUNK_MAX_LINES = 30;
@@ -39,13 +44,21 @@
   // Caption data
   const captured = new Map(); // videoId -> latest message from hook.js
   let track = null;
-  let mode = 'idle';          // 'idle' | 'track' | 'live'
+  let mode = 'idle';          // 'idle' | 'track' | 'live' | 'listen'
   let shownIdx = -1;
   let ccDoneFor = null;
 
   // Live mode
   const live = { text: '', changedAt: 0, shown: '', shownAt: 0, trans: '', busy: false, next: null, error: '' };
   const liveCache = new Map();
+
+  // Listen mode
+  const LISTEN_AFTER_MS = 3500;   // no CC button this long after the video starts -> listen
+  const LISTEN_FALLBACK_MS = 9000; // CC button but still no captions after this long -> listen
+  const listen = {
+    tap: null, model: '', state: '', error: '', device: '', ms: 0, checkedAt: 0,
+    cursor: null, busy: false, gen: 0, lines: [], shown: -1, skipped: 0, next: 0, since: 0
+  };
 
   // Voice-over
   const voice = { id: 0, spokenIdx: -1, pending: new Set(), ducked: false, saved: 1, duckedTo: -1,
@@ -114,6 +127,8 @@
     if (track) resetTranslations(track);
     live.shown = '';
     live.trans = '';
+    for (const line of listen.lines) line.trans = '';
+    if (listen.shown >= 0) translateListen(listen.lines[listen.shown]);
   }
 
   // ---------------------------------------------------------------------------
@@ -145,6 +160,7 @@
       gen: 0
     };
     resetTranslations(track);
+    stopListening();
     mode = 'track';
     shownIdx = -1;
     live.shown = '';
@@ -294,6 +310,133 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Listen mode: speech recognition for videos without captions
+  // ---------------------------------------------------------------------------
+  function shouldListen() {
+    if (!settings.listen || mode !== 'idle' || !video || video.paused || isAdShowing()) return false;
+    const since = Date.now() - videoSince;
+    if (since > LISTEN_AFTER_MS && captionsState() === null) return true;
+    return since > LISTEN_FALLBACK_MS && !live.text;
+  }
+
+  function stopListening() {
+    if (listen.tap) listen.tap.detach();
+    listen.tap = null;
+    listen.gen++;
+    listen.busy = false;
+    listen.cursor = null;
+    listen.lines = [];
+    listen.shown = -1;
+    listen.next = 0;
+    listen.error = '';
+    listen.skipped = 0;
+    if (mode === 'listen') mode = 'idle';
+  }
+
+  async function checkListenModel() {
+    listen.checkedAt = Date.now();
+    listen.model = settings.listenModel;
+    listen.state = 'checking';
+    const res = await send({ type: 'ytlt:listen', cmd: 'stored' });
+    if (mode !== 'listen') return;
+    if (!res || !res.ok) { listen.state = 'error'; listen.error = (res && res.error) || 'Speech recognition unavailable'; return; }
+    listen.state = res.stored.includes(settings.listenModel) ? 'ready' : 'missing';
+    if (listen.state === 'ready') listen.error = '';
+  }
+
+  function pollListen() {
+    if (!listen.tap) listen.tap = Audio16.createAudioTap();
+    if (!listen.tap.attach(video)) { listen.error = 'Can\'t hear this video: ' + listen.tap.error; return; }
+    if (listen.model !== settings.listenModel || (listen.state !== 'ready' && listen.state !== 'checking' &&
+        Date.now() - listen.checkedAt > 5000)) checkListenModel();
+    if (listen.state !== 'ready' || listen.busy || isAdShowing()) return;
+
+    const now = video.currentTime * 1000;
+    const speed = video.playbackRate || 1;
+    if (listen.cursor == null || listen.cursor > now) listen.cursor = now;
+    if (now - listen.cursor > 25000) { listen.cursor = now - 2000; listen.skipped++; } // can't keep up: skip ahead
+    const pcm = listen.tap.extract(listen.cursor, now, 0);
+    if (!pcm) return;
+    const rate = Audio16.RATE;
+    // Paused or ended: whatever is left is a whole piece (e.g. the video's last sentence).
+    const flush = video.paused && pcm.length >= rate * 0.6;
+    if (!flush && pcm.length < rate * 1.5) return;
+    if (!flush && pcm.length > rate * 3 && Listen.isSilent(pcm, rate)) { listen.cursor = now - 300; return; }
+    const cut = flush ? pcm.length : Listen.findCut(pcm, rate);
+    if (cut <= 0) return;
+    const start = listen.cursor;
+    const end = start + (cut / rate) * 1000 * speed;
+    listen.cursor = end;
+    const piece = pcm.subarray(0, cut);
+    if (Listen.hasSpeech(piece, rate)) transcribe(piece, start, end);
+  }
+
+  async function transcribe(pcm, start, end) {
+    const gen = listen.gen;
+    listen.busy = true;
+    const res = await send({
+      type: 'ytlt:listen', cmd: 'transcribe', model: settings.listenModel, device: settings.listenDevice,
+      pcm: Audio16.encodePcm(pcm), language: whisperLang(settings.listenLang)
+    });
+    if (gen !== listen.gen) return;
+    listen.busy = false;
+    if (!res || !res.ok) { listen.error = (res && res.error) || 'Speech recognition failed'; return; }
+    listen.error = '';
+    listen.ms = res.ms || 0;
+    listen.device = res.device || '';
+    listen.lastText = res.text;
+    const text = Listen.cleanText(res.text);
+    if (!text) return;
+    const line = { start, end, text, trans: '', at: Date.now(), spoken: false };
+    listen.lines.push(line);
+    if (listen.lines.length > 60) { listen.lines.shift(); listen.next = Math.max(0, listen.next - 1); }
+    translateListen(line);
+  }
+
+  async function translateListen(line) {
+    const target = settings.targetLang;
+    if (settings.listenLang && sameLanguage(settings.listenLang, target)) {
+      line.trans = line.text;
+    } else {
+      const res = await send({ type: 'ytlt:translate', texts: [line.text], target });
+      if (target !== settings.targetLang) return;
+      if (!res || !res.ok || !res.translations || !res.translations[0]) {
+        listen.error = (res && res.error) || 'Translation request failed';
+        line.trans = line.text;
+      } else {
+        line.trans = res.translations[0];
+      }
+    }
+    if (listen.lines[listen.shown] === line) render();
+    // Speak it only while it is the newest line; older ones are already out of date.
+    if (listen.lines[listen.lines.length - 1] === line && !line.spoken) {
+      line.spoken = true;
+      if (settings.voice && video && !video.paused) {
+        speakText(line.trans, Math.max(1200, (line.end - line.start) / (video.playbackRate || 1)), null);
+      }
+    }
+  }
+
+  /** Which listened line to show now. Lines are shown in order, each for about as long as it took
+      to say; when several arrive at once each still gets a moment, and we jump ahead if far behind. */
+  function listenIndex() {
+    const lines = listen.lines;
+    const now = Date.now();
+    const cur = listen.next - 1; // line currently (or last) on screen
+    if (listen.next < lines.length && (cur < 0 || now - listen.since >= 1500)) {
+      if (lines.length - listen.next > 2) listen.next = lines.length - 2; // far behind: skip to the recent ones
+      listen.next++;
+      listen.since = now;
+    }
+    const i = listen.next - 1;
+    if (i < 0 || i >= lines.length) return -1;
+    const line = lines[i];
+    const speed = (video && video.playbackRate) || 1;
+    const showFor = Math.max(2500, (line.end - line.start) / speed + 1500);
+    return now - listen.since < showFor || (video && video.paused) ? i : -1;
+  }
+
+  // ---------------------------------------------------------------------------
   // Page, player and overlay
   // ---------------------------------------------------------------------------
   function pageVideoId() {
@@ -393,7 +536,10 @@
     if (!overlay || !rows) return;
     let orig = '';
     let trans = '';
-    if (settings.enabled && videoId && !isAdShowing() && captionsState() !== false) {
+    if (settings.enabled && videoId && !isAdShowing() && mode === 'listen') {
+      const line = listen.lines[listen.shown];
+      if (line) { orig = line.text; trans = line.trans; }
+    } else if (settings.enabled && videoId && !isAdShowing() && captionsState() !== false) {
       if (mode === 'track' && track && shownIdx >= 0) {
         orig = track.groups[shownIdx].text;
         trans = track.trans[shownIdx] || '';
@@ -429,8 +575,8 @@
   }
 
   function currentPiper() {
-    if (settings.voiceEngine !== 'piper' || !track) return null;
-    return (settings.piperVoices || {})[langKey(track.target)] || null;
+    if (settings.voiceEngine !== 'piper') return null;
+    return (settings.piperVoices || {})[langKey(settings.targetLang)] || null;
   }
 
   function speakCurrent() {
@@ -453,7 +599,11 @@
     const remaining = (g.end - now) / speed;
     const progress = (now - g.start) / Math.max(1, g.end - g.start);
     if (progress > 0.5 && remaining < 1500) return; // too late to start this line
+    speakText(text, remaining, track.trans[idx + 1]);
+  }
 
+  /** Read `text` aloud within about `remaining` ms; `nextText` (neural voices) is prepared meanwhile. */
+  function speakText(text, remaining, nextText) {
     // Speed up for long lines, but never past the user's maximum.
     const natural = estimateSpeechMs(text);
     const base = Number(settings.voiceRate) || 1;
@@ -468,10 +618,10 @@
     duck();
     clearTimeout(voice.safetyTimer);
     voice.safetyTimer = setTimeout(() => { voice.pending.clear(); unduck(false); }, (natural / rate) * 2 + 4000);
-    const lang = langKey(track.target);
-    const voiceName = (settings.voiceNames || {})[lang] || '';
+    const target = settings.targetLang;
+    const voiceName = (settings.voiceNames || {})[langKey(target)] || '';
     const piper = currentPiper();
-    send({ type: 'ytlt:speak', id, text, lang: track.target, rate, baseRate: base, enqueue, voiceName, piper }).then((res) => {
+    send({ type: 'ytlt:speak', id, text, lang: target, rate, baseRate: base, enqueue, voiceName, piper }).then((res) => {
       if (res && res.ok) {
         voice.fallback = res.fallback || '';
         return;
@@ -481,8 +631,7 @@
       if (!voice.pending.size) unduck(true);
     });
     // Neural voices take a moment to generate: prepare the next line while this one plays.
-    const nextText = track.trans[idx + 1];
-    if (nextText && piper) send({ type: 'ytlt:prepare', text: nextText, lang: track.target, baseRate: base, piper });
+    if (nextText && piper) send({ type: 'ytlt:prepare', text: nextText, lang: target, baseRate: base, piper });
   }
 
   function stopVoice(immediate) {
@@ -514,7 +663,13 @@
     else voice.releaseTimer = setTimeout(restore, 350);
   }
 
-  const onSeeking = () => { stopVoice(false); voice.spokenIdx = -1; };
+  const onSeeking = () => {
+    stopVoice(false);
+    voice.spokenIdx = -1;
+    listen.gen++; // whatever is being recognised now belongs to the old position
+    listen.busy = false;
+    listen.cursor = null;
+  };
   const onPause = () => { stopVoice(false); voice.spokenIdx = -1; };
   const onPlay = () => { voice.spokenIdx = -1; speakCurrent(); };
 
@@ -544,6 +699,7 @@
     shownIdx = -1;
     ccDoneFor = null;
     Object.assign(live, { text: '', shown: '', trans: '', next: null, error: '' });
+    stopListening();
     render();
     if (id && captured.has(id)) loadTrack(captured.get(id));
   }
@@ -563,8 +719,23 @@
         speakCurrent();
       }
       pump(t);
+    } else if (mode === 'listen') {
+      if (!settings.listen) { stopListening(); render(); return; }
+      pollListen();
+      const idx = listenIndex();
+      if (idx !== listen.shown) { listen.shown = idx; render(); }
     } else {
       pollLiveCaptions();
+      if (settings.listen && mode === 'idle') {
+        // Record from the start, so the first words aren't lost while we wait to see if captions come.
+        if (!listen.tap) listen.tap = Audio16.createAudioTap();
+        listen.tap.attach(video);
+      }
+      if (shouldListen()) {
+        mode = 'listen';
+        listen.state = '';
+        listen.cursor = listen.tap ? listen.tap.earliest() : null;
+      }
     }
     syncNativeCaptions();
   }
@@ -588,7 +759,12 @@
       passthrough: !!(track && track.passthrough),
       total: track ? track.groups.length : 0,
       translated: track ? track.trans.reduce((n, x) => n + (x ? 1 : 0), 0) : 0,
-      error: (mode === 'track' ? track && track.error : live.error) || '',
+      error: (mode === 'track' ? track && track.error : mode === 'listen' ? listen.error : live.error) || '',
+      listen: mode === 'listen'
+        ? { state: listen.state, device: listen.device, ms: listen.ms, lines: listen.lines.length, skipped: listen.skipped,
+          debug: { busy: listen.busy, cursor: listen.cursor == null ? null : Math.round(listen.cursor), at: video ? Math.round(video.currentTime * 1000) : 0,
+            last: listen.lastText || '', tap: listen.tap ? listen.tap.debug : null } }
+        : null,
       cc: captionsState(),
       hasCaptions: btn ? btn.style.display !== 'none' : null,
       voice: settings.voice,

@@ -54,8 +54,31 @@
     voiceMaxRate: 1.4,     // never speak faster than this, even for long lines
     voiceNames: {},        // chosen system voice per language, e.g. { en: 'Google UK English Female' }
     voiceEngine: 'system', // 'system' (Chrome/Windows voices) | 'piper' (offline neural voices)
-    piperVoices: {}        // chosen Piper voice per language: { en: { key, model, config, speakers, speaker } }
+    piperVoices: {},       // chosen Piper voice per language: { en: { key, model, config, speakers, speaker } }
+    listen: false,         // Listen mode: make captions from the video's sound when it has none
+    listenModel: 'base',   // Whisper size: 'tiny' | 'base' | 'small'
+    listenLang: '',        // spoken language ('' = detect)
+    listenDevice: ''       // '' = graphics card if available, 'wasm' = processor only
   };
+
+  // Listen mode speech models (downloaded from huggingface.co/onnx-community on request).
+  const LISTEN_MODELS = [
+    ['tiny', 'Fast · less accurate'],
+    ['base', 'Balanced'],
+    ['small', 'Most accurate · needs a GPU']
+  ];
+
+  // Languages Whisper understands, by our language codes.
+  const WHISPER_LANGS = new Set(('en zh-CN zh-TW de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi iw uk el ms cs ro da ' +
+    'hu ta no th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si ' +
+    'km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk mt sa lb my bo tl mg as tt haw ln ha ba jw su yue').split(' '));
+
+  /** Whisper's code for one of our language codes, or '' if Whisper doesn't know it. */
+  function whisperLang(code) {
+    const c = resolveLang(code);
+    if (!WHISPER_LANGS.has(c)) return '';
+    return { 'zh-CN': 'zh', 'zh-TW': 'zh', iw: 'he', jw: 'jw' }[c] || c;
+  }
 
   // Links shown in the popup footer (hidden while empty).
   const LINKS = {
@@ -147,7 +170,7 @@
   }
 
   root.YTLT = {
-    LANGUAGES, DEFAULTS, LINKS, GOOGLE_VOICE, UNSUPPORTED_PIPER,
+    LANGUAGES, DEFAULTS, LINKS, GOOGLE_VOICE, UNSUPPORTED_PIPER, LISTEN_MODELS, whisperLang,
     langKey, resolveLang, sameLanguage, languageName, voiceScore, hasGoogleVoice, splitForSpeech
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -164,7 +164,7 @@ async function ensureOffscreen() {
     creatingOffscreen = chrome.offscreen.createDocument({
       url: OFFSCREEN_URL,
       reasons: ['AUDIO_PLAYBACK', 'WORKERS'],
-      justification: 'Runs the offline neural voice engine (Piper) in a worker and plays the voice-over.'
+      justification: 'Runs the offline neural voice engine (Piper) and speech recognition (Listen mode) in workers and plays the voice-over.'
     }).finally(() => { creatingOffscreen = null; });
   }
   await creatingOffscreen;
@@ -302,6 +302,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         { frameId: msg.frameId || 0 }).catch(() => {});
     }
     return;
+  }
+
+  // Listen mode: speech recognition for videos without captions (popup + content script).
+  if (msg.type === 'ytlt:listen') {
+    const model = String(msg.model || '');
+    const args = {
+      stored: {},
+      load: { model, device: String(msg.device || '') },
+      remove: { model },
+      transcribe: { model, device: String(msg.device || ''), pcm: typeof msg.pcm === 'string' ? msg.pcm : '', language: String(msg.language || '') }
+    }[msg.cmd];
+    if (!args || (msg.cmd === 'transcribe' && !args.pcm)) {
+      sendResponse({ ok: false, error: 'bad request' });
+      return;
+    }
+    toOffscreen({ cmd: 'listen-' + msg.cmd, ...args }).then(sendResponse,
+      (err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
+    return true;
   }
 
   // Popup: manage downloaded neural voices.

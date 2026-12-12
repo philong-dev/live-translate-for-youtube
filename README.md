@@ -11,7 +11,8 @@ Not affiliated with or endorsed by YouTube or Google.
 | Branch | Folder | What it is |
 | --- | --- | --- |
 | `main` | `youtube-live-translate` | The release build for the Chrome Web Store |
-| `experimental` | `youtube-live-translate-experimental` | Adds "different voice per person" (speaker recognition from the video's audio). Still in development |
+| `experimental` | (branch only) | Adds "different voice per person" (speaker recognition from the video's audio). Still in development |
+| `listen-mode` | `youtube-live-translate-experimental` | Release build + **Listen mode**: captions made from the video's sound when it has none. Prototype |
 
 ## Install (developer mode)
 
@@ -45,6 +46,18 @@ Popup settings:
 4. Press **▶ Test** to hear it, and **Delete** to remove the download.
 
 Speech is generated on the CPU, offline, and the next line is prepared while the current one plays. A neural voice that isn't downloaded yet falls back to the system voice.
+
+### Listen mode (videos without captions) — prototype
+
+1. In the popup, turn on **Listen mode**, pick a speech model and press **Download** (one time, from Hugging Face).
+2. Optionally set the **Spoken language**; by default Whisper works it out itself.
+3. Play a video that has no captions. After about 3.5 s without a CC button (or 9 s without any captions),
+   the extension listens to the video's sound (`video.captureStream()`), cuts it into sentences at pauses,
+   turns each into text with OpenAI's Whisper on your computer, then translates and (with voice-over on) reads it.
+
+Lines appear 1–3 seconds after they are spoken. Whisper runs on the graphics card (WebGPU) when the browser
+offers it, otherwise on the processor (`listenDevice: 'wasm'` in settings forces the processor).
+On the processor, measured in tests: the small model takes about 1 s per sentence, the medium model about 2 s.
 
 ## How it works
 
@@ -99,10 +112,13 @@ extension is distributed under the GPL. Other components are listed in `vendor/L
 ## Tests
 
 ```
-node --test test/captions.test.js test/config.test.js test/background.test.js
+node --test test/captions.test.js test/config.test.js test/background.test.js test/listen.test.js
+node tools/e2e-listen.mjs --fixture --model base --to vi [--voice on]
 ```
 
-`background.test.js` makes real requests to Google Translate.
+`background.test.js` makes real requests to Google Translate. `e2e-listen.mjs` loads the extension into
+headless Chrome and runs Listen mode on `test/fixtures/speech.wav` in a page shaped like YouTube's player
+(on CPU). Real YouTube stalls playback for automated browsers, so test it there by hand.
 
 ## Rebuilding the voice engine
 
@@ -114,6 +130,9 @@ npm install
 npm run build     # writes offscreen/piper-worker.js and vendor/
 npm test          # downloads two small voices and synthesizes speech in Node
 ```
+
+Listen mode's speech recognition is built the same way from `tools/whisper-engine`
+(`npm install && npm run build`, writes `offscreen/whisper-worker.js` and `vendor/ort-webgpu/`).
 
 `tools/piper-engine/harness.html` tests the built engine in a browser. Serve the extension
 folder over http and open that page. Delete `tools/piper-engine/node_modules` afterwards to keep

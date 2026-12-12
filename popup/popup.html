@@ -101,6 +101,29 @@
         </label>
       </div>
     </section>
+
+    <section class="voice">
+      <label class="check">
+        <input type="checkbox" id="listen">
+        <span><strong>Listen mode</strong> — make captions from the sound when a video has none</span>
+      </label>
+      <div id="listenOpts">
+        <label class="field">
+          <span class="label">Spoken language</span>
+          <select id="listenLang"></select>
+        </label>
+        <div class="field">
+          <label class="label" for="listenModel">Speech recognition</label>
+          <select id="listenModel"></select>
+          <div class="row">
+            <button type="button" id="listenDownload" class="primary">Download</button>
+            <button type="button" id="listenRemove" title="Delete this model from your computer">Delete</button>
+          </div>
+          <progress id="listenProgress" max="1" value="0" hidden></progress>
+          <p class="hint" id="listenNote"></p>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer>
