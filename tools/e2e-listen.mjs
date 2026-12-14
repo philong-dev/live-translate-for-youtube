@@ -170,13 +170,29 @@ try {
     .catch(async () => { throw new Error('no video on ' + await evaluate(page, 'location.href + " | " + document.title + " | " + document.body.innerText.slice(0, 300)')); });
   console.log('playing', info);
 
+  // --second: a second YouTube-like tab in front with its own captions/voice, paused after a few seconds,
+  // to check that it doesn't stop the first tab's reading or voice.
+  await evaluate(sw, `(async () => { globalThis.__ytltTab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0].id; })()`);
+  const second = args.includes('--second');
+  let page2 = null;
+  if (second) {
+    const t2 = await send('Target.createTarget', { url: base + '/watch?v=fixture0002' });
+    page2 = await attach(t2.targetId);
+    await send('Target.activateTarget', { targetId: t2.targetId });
+    await waitFor(async () => (await evaluate(page2, 'document.readyState')) === 'complete', 'second page');
+    await sleep(500);
+    await evaluate(page2, `document.querySelector('#movie_player').playVideo()`);
+    console.log('second tab playing in front; first tab hidden:', await evaluate(page, 'document.visibilityState'));
+    setTimeout(() => { evaluate(page2, `document.querySelector('video').pause()`).then(() => console.log('second tab paused')).catch(() => {}); }, 9000);
+  }
+
   const seen = new Set();
   const until = Date.now() + seconds * 1000;
   let lastStatus = '';
   while (Date.now() < until) {
     await sleep(1000);
     const st = await evaluate(sw, `(async () => {
-      const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0];
+      const tab = (await chrome.tabs.query({})).find((t) => t.id === globalThis.__ytltTab) || (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0];
       return tab ? chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }).catch((e) => ({ err: String(e) })) : null;
     })()`);
     const view = await evaluate(page, `(() => {
@@ -205,9 +221,9 @@ try {
     if (view.paused && !view.ad && !view.ended) await evaluate(page, `document.querySelector('#movie_player').playVideo()`).catch(() => {});
   }
   console.log(`\n${seen.size} caption lines shown`);
-  console.log('caption delay (ms):', JSON.stringify((await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return st.listen && st.listen.debug.lag; })()`))));
+  console.log('caption delay (ms):', JSON.stringify((await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).find((t) => t.id === globalThis.__ytltTab) || (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return st.listen && st.listen.debug.lag; })()`))));
   if (voiceOn) console.log('voice playback volumes seen:', JSON.stringify(globalThis.__voiceVols || []));
-  if (voiceOn) console.log('lowest video volume while speaking:', await evaluate(page, 'window.__minVol'), '| voice status:', JSON.stringify(await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return { missing: st.voiceMissing, fallback: st.voiceFallback, linesStartedSpeaking: st.voiceStarted }; })()`)));
+  if (voiceOn) console.log('lowest video volume while speaking:', await evaluate(page, 'window.__minVol'), '| voice status:', JSON.stringify(await evaluate(sw, `(async () => { const tab = (await chrome.tabs.query({})).find((t) => t.id === globalThis.__ytltTab) || (await chrome.tabs.query({})).sort((a, b) => b.id - a.id)[0]; const st = await chrome.tabs.sendMessage(tab.id, { type: 'ytlt:status' }); return { missing: st.voiceMissing, fallback: st.voiceFallback, linesStartedSpeaking: st.voiceStarted, ends: st.voiceEnds }; })()`)));
   if (args.includes('--shot') || process.argv.includes('--shot')) {
     const { targetId: popId } = await send('Target.createTarget', { url: `chrome-extension://${extId}/popup/popup.html` });
     const pop = await attach(popId);

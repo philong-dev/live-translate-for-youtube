@@ -81,7 +81,7 @@
   };
 
   // Voice-over
-  const voice = { id: 0, lines: new Map(), spokenIdx: -1, pending: new Set(), ducked: false, saved: 1, duckedTo: -1,
+  const voice = { id: 0, ends: {}, lines: new Map(), spokenIdx: -1, pending: new Set(), ducked: false, saved: 1, duckedTo: -1,
     releaseTimer: 0, safetyTimer: 0, missing: false, fallback: '' };
 
   // ---------------------------------------------------------------------------
@@ -1123,6 +1123,7 @@
       hasCaptions: btn ? btn.style.display !== 'none' : null,
       voice: settings.voice,
       voiceStarted: voice.started || 0,
+      voiceEnds: voice.ends,
       voiceMissing: voice.missing,
       voiceFallback: voice.fallback
     };
@@ -1132,6 +1133,7 @@
     if (!msg || !alive) return;
     if (msg.type === 'ytlt:ttsDone') {
       if (msg.reason === 'start') { voice.started = (voice.started || 0) + 1; noteVoiceLag(voice.lines.get(msg.id)); return; }
+      if (voice.lines.has(msg.id) || voice.pending.has(msg.id)) voice.ends[msg.reason] = (voice.ends[msg.reason] || 0) + 1;
       if (voice.pending.delete(msg.id) && !voice.pending.size) unduck(false);
       return;
     }

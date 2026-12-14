@@ -202,15 +202,31 @@ function piperItem(msg, sender) {
   };
 }
 
+// Chrome's system voice is one for the whole browser. Track which tab is using it, so one tab's
+// new line or pause doesn't cut off another tab's voice (it queues behind it instead).
+const ttsLines = new Map(); // utterance key -> tabId, while queued or speaking
+function ttsOthersBusy(tabId) {
+  for (const t of ttsLines.values()) if (t !== tabId) return true;
+  return false;
+}
+/** Stop the system voice if only this tab is using it. */
+function stopSystemFor(tabId) {
+  if (!ttsLines.size) return;
+  if (ttsOthersBusy(tabId)) return;
+  chrome.tts.stop();
+}
+function tabOf(sender) { return sender.tab ? sender.tab.id : null; }
+
 async function speak(msg, sender) {
   let fallback = '';
+  const tabId = tabOf(sender);
   if (validPiperVoice(msg.piper)) {
-    if (!msg.enqueue) chrome.tts.stop();
+    if (!msg.enqueue) stopSystemFor(tabId);
     const res = await toOffscreen({ cmd: 'speak', item: piperItem(msg, sender) }).catch((e) => ({ ok: false, error: String(e) }));
     if (res && res.ok) return { ok: true, engine: 'piper' };
     fallback = (res && res.error) || 'engine-error'; // fall back to a system voice for this line
   } else if (!msg.enqueue && await hasOffscreen()) {
-    toOffscreen({ cmd: 'stop' }).catch(() => {});
+    toOffscreen({ cmd: 'stop', tabId }).catch(() => {});
   }
   const withFallback = (r) => (fallback && r.ok ? { ...r, fallback } : r);
 
@@ -222,7 +238,7 @@ async function speak(msg, sender) {
 
   // Google Translate's online voice covers many languages without a local voice.
   if (self.YTLT.hasGoogleVoice(msg.lang)) {
-    if (!msg.enqueue) chrome.tts.stop();
+    if (!msg.enqueue) stopSystemFor(tabId);
     const res = await toOffscreen({ cmd: 'speak', item: googleItem(msg, sender) }).catch((e) => ({ ok: false, error: String(e) }));
     if (res && res.ok) return withFallback({ ok: true, engine: 'google' });
     return { ok: false, error: (res && res.error) || 'google-tts' };
@@ -251,16 +267,25 @@ function googleItem(msg, sender) {
 async function speakSystem(msg, sender) {
   const voice = await pickVoice(String(msg.lang || 'en'), msg.voiceName ? String(msg.voiceName) : '');
   if (!voice) return { ok: false, error: 'no-voice' };
-  const tabId = sender.tab && sender.tab.id;
+  const tabId = tabOf(sender);
   const frameId = sender.frameId;
   const rate = Math.min(2.5, Math.max(0.5, Number(msg.rate) || 1));
+  // Another tab is speaking: wait for it rather than cutting it off.
+  let enqueue = !!msg.enqueue;
+  if (!enqueue) {
+    if (ttsOthersBusy(tabId)) enqueue = true;
+    else ttsLines.clear(); // chrome.tts.speak without enqueue stops what was playing
+  }
+  const key = {};
+  ttsLines.set(key, tabId);
   chrome.tts.speak(String(msg.text || ''), {
     voiceName: voice.voiceName,
     lang: voice.lang,
     rate,
     volume: Math.min(1, voiceVolume(msg)), // Chrome's voices can't go louder than 1
-    enqueue: !!msg.enqueue, // true: let the current line finish first
+    enqueue, // true: let the current line finish first
     onEvent: (event) => {
+      if (['end', 'interrupted', 'cancelled', 'error'].includes(event.type)) ttsLines.delete(key);
       if (!['start', 'end', 'interrupted', 'cancelled', 'error'].includes(event.type) || tabId == null) return;
       chrome.tabs.sendMessage(tabId, { type: 'ytlt:ttsDone', id: msg.id, reason: event.type }, { frameId })
         .catch(() => {});
@@ -292,8 +317,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'ytlt:stopSpeak') {
-    chrome.tts.stop();
-    hasOffscreen().then((yes) => yes && toOffscreen({ cmd: 'stop' })).catch(() => {});
+    // Only this tab's voice: another tab (paused here, playing there) keeps talking.
+    const tabId = tabOf(sender);
+    if (tabId == null) chrome.tts.stop(); else stopSystemFor(tabId);
+    hasOffscreen().then((yes) => yes && toOffscreen({ cmd: 'stop', tabId: tabId == null ? undefined : tabId })).catch(() => {});
     sendResponse({ ok: true });
     return;
   }

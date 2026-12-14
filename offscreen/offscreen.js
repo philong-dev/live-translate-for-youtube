@@ -112,8 +112,14 @@ async function googleSpeech(text, lang) {
 // ---------------------------------------------------------------------------
 // Playback queue
 // ---------------------------------------------------------------------------
-let current = null;
-const queue = [];
+// One player per tab: a tab's new line or "stop" only affects its own voice, never another tab's.
+const players = new Map(); // tabId (or 'popup') -> { current, queue }
+function playerOf(tabId) {
+  const key = tabId == null ? 'popup' : tabId;
+  if (!players.has(key)) players.set(key, { current: null, queue: [] });
+  return players.get(key);
+}
+let current = null; // the last line that started playing (for tests)
 
 function emit(item, reason) {
   if (item.tabId == null) return; // e.g. the popup's "Test" button
@@ -121,20 +127,27 @@ function emit(item, reason) {
     .catch(() => {});
 }
 
-function stopAll(reason) {
-  if (current) {
-    if (current.audio) current.audio.pause();
-    emit(current, reason);
-    current = null;
+function stopPlayer(p, reason) {
+  if (p.current) {
+    if (p.current.audio) p.current.audio.pause();
+    emit(p.current, reason);
+    p.current = null;
   }
-  for (const item of queue.splice(0)) emit(item, 'cancelled');
+  for (const item of p.queue.splice(0)) emit(item, 'cancelled');
+}
+
+/** Stop one tab's voice (tabId given) or every tab's (tabId undefined). */
+function stopAll(reason, tabId) {
+  if (tabId === undefined) { for (const p of players.values()) stopPlayer(p, reason); return; }
+  stopPlayer(playerOf(tabId), reason);
 }
 
 function speak(item) {
-  if (!item.enqueue) stopAll('interrupted');
+  const p = playerOf(item.tabId);
+  if (!item.enqueue) stopPlayer(p, 'interrupted');
   item.audioUrl = getAudio(item, true);
-  queue.push(item);
-  if (!current) playNext();
+  p.queue.push(item);
+  if (!p.current) playNext(p);
 }
 
 // Louder than 100%: through Web Audio, with a gain and a limiter so loud parts don't distort.
@@ -163,28 +176,29 @@ function setVolume(audio, volume) {
   audio.boost = v; // for tests
 }
 
-async function playNext() {
-  const item = queue.shift();
+async function playNext(p) {
+  const item = p.queue.shift();
   if (!item) return;
-  current = item;
+  p.current = item;
   let url;
   try {
     url = await item.audioUrl;
   } catch (e) {
-    if (current === item) { emit(item, 'error'); current = null; playNext(); }
+    if (p.current === item) { emit(item, 'error'); p.current = null; playNext(p); }
     return;
   }
-  if (current !== item) return; // stopped while it was being made
+  if (p.current !== item) return; // stopped while it was being made
+  current = item;
   const audio = new Audio(url);
   audio.preservesPitch = true;
   audio.playbackRate = Math.min(3, Math.max(0.5, Number(item.extraSpeed) || 1));
   setVolume(audio, item.volume == null ? 1 : Number(item.volume));
   item.audio = audio;
   const finish = (reason) => {
-    if (current !== item) return;
+    if (p.current !== item) return;
     emit(item, reason);
-    current = null;
-    playNext();
+    p.current = null;
+    playNext(p);
   };
   audio.onended = () => finish('end');
   audio.onerror = () => finish('error');
@@ -307,7 +321,7 @@ async function handle(msg) {
       return { ok: true };
     }
     case 'stop':
-      stopAll('interrupted');
+      stopAll('interrupted', msg.tabId); // only that tab's voice (all when no tab is given)
       return { ok: true };
     case 'stored':
       await storedReady;
