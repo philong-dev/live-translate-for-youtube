@@ -124,3 +124,17 @@ test('findGroupIndex handles gaps and edges', () => {
   assert.equal(C.findGroupIndex(groups, 3000), -1);
   assert.equal(C.findGroupIndex([], 10), -1);
 });
+
+test('captions that follow each other too fast are joined, none is lost', () => {
+  const cue = (t, d, s) => ({ tStartMs: t, dDurationMs: d, segs: [{ utf8: s }] });
+  const groups = (events) => C.parse(JSON.stringify({ events })).groups;
+  const fast = groups(['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'].map((s, i) => cue(i * 400, 400, s)));
+  assert.equal(fast.map((g) => g.text).join(' '), 'One Two Three Four Five Six Seven');
+  for (let i = 1; i < fast.length; i++) assert.ok(fast[i].start - fast[i - 1].start >= 1000, 'long enough to read');
+  // two speakers at once: both lines are shown
+  assert.deepEqual(groups([cue(0, 2000, 'Hello there.'), cue(0, 2000, 'Good morning.'), cue(3000, 2000, 'Sit down.')]).map((g) => g.text),
+    ['Hello there. Good morning.', 'Sit down.']);
+  // normal speed and long lines stay as they were
+  assert.equal(groups([cue(0, 1500, 'A calm line'), cue(1500, 1500, 'Another one')]).length, 2);
+  assert.equal(groups([cue(0, 800, 'x'.repeat(80)), cue(800, 800, 'y'.repeat(80))]).length, 2);
+});

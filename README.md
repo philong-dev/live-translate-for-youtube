@@ -34,8 +34,9 @@ Popup settings:
 | --- | --- |
 | Show | *Original + translation*, or *Translation only* |
 | Text size / Height above bottom | Size and position of the subtitles |
+| Font | Sans-serif, serif, rounded, handwriting or monospace, using fonts already on your computer. Styles your computer has no font for in your language are hidden. |
 | Turn on YouTube captions automatically | Presses CC for you on each video |
-| Voice-over | Reads each translated line aloud and lowers the video's volume while it speaks. Speech speeds up for long lines, up to the *Max speed* you set. |
+| Voice-over | Reads each translated line aloud and lowers the video's volume while it speaks. Speech speeds up for long lines, up to the *Max speed* you set (on a sped-up video, up to 2×). |
 | Voice volume | 10–200%. Above 100% works for neural and Google voices (boosted with a limiter); system voices stop at 100%. |
 | Voice engine | **System voices** are Chrome's and Windows' own voices. **Neural · offline** voices are Piper voices that run on your computer's processor (see below). |
 

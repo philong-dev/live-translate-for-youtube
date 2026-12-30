@@ -217,6 +217,22 @@ function stopSystemFor(tabId) {
 }
 function tabOf(sender) { return sender.tab ? sender.tab.id : null; }
 
+// Each tab's lines go out in the order they came. Otherwise a second line could overtake the first
+// while the voices are still loading, and then be thrown away when the first one starts.
+const speakOrder = new Map(); // tabId -> { last: Promise, stops }
+function orderOf(tabId) {
+  if (!speakOrder.has(tabId)) speakOrder.set(tabId, { last: Promise.resolve(), stops: 0 });
+  return speakOrder.get(tabId);
+}
+function speakInOrder(msg, sender) {
+  const order = orderOf(tabOf(sender));
+  const stops = order.stops;
+  const run = () => (stops === order.stops ? speak(msg, sender) : { ok: false, error: 'stopped' });
+  const result = order.last.then(run);
+  order.last = result.catch(() => {});
+  return result;
+}
+
 async function speak(msg, sender) {
   let fallback = '';
   const tabId = tabOf(sender);
@@ -269,7 +285,7 @@ async function speakSystem(msg, sender) {
   if (!voice) return { ok: false, error: 'no-voice' };
   const tabId = tabOf(sender);
   const frameId = sender.frameId;
-  const rate = Math.min(2.5, Math.max(0.5, Number(msg.rate) || 1));
+  const rate = Math.min(2, Math.max(0.5, Number(msg.rate) || 1)); // above 2x some Chrome voices stay silent
   // Another tab is speaking: wait for it rather than cutting it off.
   let enqueue = !!msg.enqueue;
   if (!enqueue) {
@@ -312,13 +328,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'ytlt:speak') {
-    speak(msg, sender).then(sendResponse, (err) => sendResponse({ ok: false, error: String(err) }));
+    speakInOrder(msg, sender).then(sendResponse, (err) => sendResponse({ ok: false, error: String(err) }));
     return true;
   }
 
   if (msg.type === 'ytlt:stopSpeak') {
     // Only this tab's voice: another tab (paused here, playing there) keeps talking.
     const tabId = tabOf(sender);
+    orderOf(tabId).stops++; // lines still waiting to go out are dropped too
     if (tabId == null) chrome.tts.stop(); else stopSystemFor(tabId);
     hasOffscreen().then((yes) => yes && toOffscreen({ cmd: 'stop', tabId: tabId == null ? undefined : tabId })).catch(() => {});
     sendResponse({ ok: true });

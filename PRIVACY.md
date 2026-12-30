@@ -17,7 +17,7 @@ no tracking and no advertising. The developer runs no servers and receives no da
 | **Speech model files** (optional, Listen mode) | Downloaded from **Hugging Face** (`huggingface.co`), kept in the extension's browser cache | Only when you click *Download* in Listen mode. |
 | **Translated text read aloud with Google's online voice** (optional) | Sent to **Google Translate's speech service** (`translate.googleapis.com`) | Only with voice-over on, for languages that have no voice in your browser, or when you pick "Google voice". Only the text and the language are sent. |
 | **Translated text read aloud with system voices** (optional) | Your browser's speech engine (`chrome.tts`) | Some voices built into Chrome (for example "Google US English") are online voices, so the browser sends the text to Google to speak it. Voices marked "on this PC" and neural voices work offline. |
-| **Your settings** (language, text size, voice choices) | `chrome.storage.sync` | Saved by Chrome. They sync to your other computers only if you use Chrome Sync. |
+| **Your settings** (language, text size, font, voice choices) | `chrome.storage.sync` | Saved by Chrome. They sync to your other computers only if you use Chrome Sync. |
 
 The extension reads YouTube pages only to find the captions and the video player. It does not collect
 your browsing history, video history, personal information, or anything you type.

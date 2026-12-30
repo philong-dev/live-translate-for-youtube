@@ -159,7 +159,7 @@ test('voice-over uses the chosen voice, else the best match, and passes enqueue'
   assert.equal(spoken[1].enqueue, false);
   res = await send({ type: 'ytlt:speak', id: 3, text: 'hallo', lang: 'de', rate: 9 });
   assert.equal(res.voice, 'Google Deutsch');
-  assert.equal(spoken[2].rate, 2.5); // clamped
+  assert.equal(spoken[2].rate, 2); // clamped
 });
 
 test('voice-over reports a missing voice instead of failing', async () => {
@@ -167,4 +167,20 @@ test('voice-over reports a missing voice instead of failing', async () => {
   // Zulu: no system voice and no Google voice
   const res = await send({ type: 'ytlt:speak', id: 1, text: 'Sawubona', lang: 'zu', rate: 1 });
   assert.deepEqual({ ...res }, { ok: false, error: 'no-voice' });
+});
+
+test('voice lines go out in order even while the voices are still loading', async () => {
+  const spoken = [];
+  const { send } = loadBackground([{ voiceName: 'Google US English', lang: 'en-US' }], spoken);
+  await Promise.all([
+    send({ type: 'ytlt:speak', id: 1, text: 'first', lang: 'en', rate: 1 }),
+    send({ type: 'ytlt:speak', id: 2, text: 'second', lang: 'en', rate: 1, enqueue: true }),
+    send({ type: 'ytlt:speak', id: 3, text: 'third', lang: 'en', rate: 1, enqueue: true })
+  ]);
+  assert.deepEqual(spoken.map((x) => x.text), ['first', 'second', 'third']);
+  // a pause also drops the lines that have not gone out yet
+  const late = send({ type: 'ytlt:speak', id: 4, text: 'late', lang: 'en', rate: 1 });
+  await send({ type: 'ytlt:stopSpeak' });
+  assert.equal((await late).error, 'stopped');
+  assert.equal(spoken.length, 3);
 });

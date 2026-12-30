@@ -1,6 +1,6 @@
 /* Popup: edit settings (saved to chrome.storage.sync, applied live) and show tab status. */
 const { DEFAULTS, LANGUAGES, resolveLang, languageName, langKey, voiceScore, hasGoogleVoice, GOOGLE_VOICE, UNSUPPORTED_PIPER,
-  LISTEN_MODELS, OCR_SCRIPTS, whisperLang } = YTLT;
+  LISTEN_MODELS, OCR_SCRIPTS, whisperLang, SUBTITLE_FONTS, DEFAULT_FONT_STACK, fontStack } = YTLT;
 const $ = (id) => document.getElementById(id);
 
 const RANGES = {
@@ -11,6 +11,40 @@ const RANGES = {
   voiceRate: (v) => Number(v).toFixed(2) + '×',
   voiceMaxRate: (v) => Number(v).toFixed(2) + '×'
 };
+
+// ---- Subtitle font -----------------------------------------------------------
+/** Pixels of a short text in the language itself, to see whether a font changes anything. */
+function drawSample(family, lang) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 40;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let text = '';
+  try { text = new Intl.DisplayNames([lang], { type: 'language' }).of(lang); } catch {}
+  ctx.font = `24px ${family}`;
+  ctx.fillText(text || languageName(lang), 4, 28);
+  return ctx.getImageData(0, 0, canvas.width, canvas.height).data.join();
+}
+
+/** List the fonts this computer has for the chosen language (others would look like the default). */
+function fillFonts(s) {
+  const select = $('font');
+  // Same look as the default or as a plain fallback font = this computer has no such font.
+  const plain = [drawSample(DEFAULT_FONT_STACK, s.targetLang), drawSample('sans-serif', s.targetLang)];
+  let hidden = 0;
+  select.textContent = '';
+  for (const [key, label] of SUBTITLE_FONTS) {
+    if (key && plain.includes(drawSample(fontStack(key, s.targetLang), s.targetLang))) {
+      hidden++;
+      if (key !== s.font) continue;
+    }
+    select.add(new Option(label, key));
+  }
+  select.value = s.font || '';
+  if (select.selectedIndex < 0) select.value = '';
+  $('fontNote').hidden = !hidden;
+  $('fontNote').textContent = `Styles this computer has no ${languageName(s.targetLang)} font for are not listed.`;
+}
 
 // ---- Voice picker ----------------------------------------------------------
 const getVoices = () => new Promise((resolve) => chrome.tts.getVoices((v) => resolve(v || [])));
@@ -450,6 +484,8 @@ async function init() {
       if (key === 'voiceVolume') reflect(s);
     });
   }
+  fillFonts(s);
+  $('font').addEventListener('change', () => { s.font = $('font').value; save({ font: s.font }); });
   s.voiceNames = { ...(s.voiceNames || {}) };
   $('voiceName').addEventListener('change', () => {
     s.voiceNames[langKey(s.targetLang)] = $('voiceName').value;
@@ -495,6 +531,7 @@ async function init() {
   select.addEventListener('change', () => {
     s.targetLang = select.value;
     save({ targetLang: select.value });
+    fillFonts(s);
     fillVoices(s);
     fillPiper(s);
     refreshStatus();

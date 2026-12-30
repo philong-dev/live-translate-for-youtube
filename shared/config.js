@@ -46,6 +46,7 @@
     targetLang: '',        // '' = use the browser's language
     display: 'dual',       // 'dual' (original + translation) | 'translation'
     fontScale: 1,          // multiplier for subtitle size
+    font: '',              // subtitle font: '' = YouTube's, or a key from SUBTITLE_FONTS
     position: 6,           // distance from the bottom of the player, in %
     autoCC: true,          // switch YouTube captions on automatically
     voice: false,          // read translations aloud (voice-over)
@@ -96,6 +97,65 @@
     const c = resolveLang(code);
     if (!WHISPER_LANGS.has(c)) return '';
     return { 'zh-CN': 'zh', 'zh-TW': 'zh', iw: 'he', jw: 'jw' }[c] || c;
+  }
+
+  // Subtitle fonts. Only fonts already on the computer are used, so nothing is downloaded.
+  const SUBTITLE_FONTS = [
+    ['', 'Default (YouTube)'],
+    ['sans', 'Sans-serif'],
+    ['serif', 'Serif'],
+    ['rounded', 'Rounded'],
+    ['handwriting', 'Handwriting'],
+    ['mono', 'Monospace']
+  ];
+  const DEFAULT_FONT_STACK = '"YouTube Noto", Roboto, "Noto Sans", Arial, sans-serif'; // same as overlay.css
+
+  // Windows, macOS and Linux/ChromeOS names. Chinese, Japanese and Korean need fonts of their
+  // own, chosen by language because they draw many shared characters differently.
+  const FONT_FAMILIES = {
+    sans: {
+      any: ['Verdana', 'DejaVu Sans', 'Helvetica Neue', 'Arial'], generic: 'sans-serif',
+      'zh-TW': ['Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Noto Sans CJK TC'],
+      'zh-CN': ['Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC'],
+      ja: ['Yu Gothic', 'Meiryo', 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP'],
+      ko: ['Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans CJK KR']
+    },
+    serif: {
+      any: ['Cambria', 'Times New Roman', 'Noto Serif'], generic: 'serif',
+      'zh-TW': ['PMingLiU', 'MingLiU', 'Songti TC', 'Noto Serif TC', 'Noto Serif CJK TC', 'SimSun'],
+      'zh-CN': ['SimSun', 'Songti SC', 'Noto Serif SC', 'Noto Serif CJK SC'],
+      ja: ['Yu Mincho', 'MS PMincho', 'Hiragino Mincho ProN', 'Noto Serif JP', 'Noto Serif CJK JP'],
+      ko: ['Batang', 'AppleMyungjo', 'Noto Serif KR', 'Noto Serif CJK KR']
+    },
+    rounded: {
+      any: ['Arial Rounded MT Bold', 'Arial Rounded MT', 'SF Pro Rounded', 'Nunito', 'Varela Round'], generic: 'ui-rounded, sans-serif',
+      'zh-TW': ['Yuanti TC', 'YouYuan'],
+      'zh-CN': ['YouYuan', 'Yuanti SC'],
+      ja: ['HGMaruGothicMPRO', 'Hiragino Maru Gothic ProN'],
+      ko: ['Gulim', 'NanumGothic']
+    },
+    handwriting: {
+      any: ['Segoe Print', 'Comic Sans MS', 'Chalkboard SE', 'Comic Neue'], generic: 'cursive',
+      vi: ['Comic Sans MS'], // its letters match the font that fills in for ế, ữ…
+      'zh-TW': ['DFKai-SB', 'BiauKai', 'Kaiti TC', 'KaiTi'],
+      'zh-CN': ['KaiTi', 'Kaiti SC', 'STKaiti'],
+      ja: ['UD Digi Kyokasho NP-R', 'Klee', 'YuKyokasho'],
+      ko: ['Gungsuh', 'Nanum Pen Script']
+    },
+    mono: {
+      any: ['Consolas', 'Menlo', 'Noto Sans Mono', 'Courier New'], generic: 'monospace',
+      'zh-TW': ['MingLiU', 'NSimSun'], 'zh-CN': ['NSimSun'], ja: ['MS Gothic', 'Osaka-Mono'], ko: ['GulimChe', 'D2Coding']
+    }
+  };
+
+  /** CSS font-family for a subtitle font in one language, or '' to keep the default. */
+  function fontStack(font, lang) {
+    const f = Object.prototype.hasOwnProperty.call(FONT_FAMILIES, font) ? FONT_FAMILIES[font] : null;
+    if (!f) return '';
+    const key = langKey(lang);
+    const own = key !== 'any' && Array.isArray(f[key]) ? f[key] : [];
+    // Chinese, Japanese and Korean: Latin letters first, then the language's own characters.
+    return (key === 'vi' ? [...own, ...f.any] : [...f.any, ...own]).map((n) => `"${n}"`).join(', ') + ', ' + f.generic;
   }
 
   // Links shown in the popup footer (hidden while empty).
@@ -189,6 +249,7 @@
 
   root.YTLT = {
     LANGUAGES, DEFAULTS, LINKS, GOOGLE_VOICE, UNSUPPORTED_PIPER, LISTEN_MODELS, OCR_SCRIPTS, whisperLang,
+    SUBTITLE_FONTS, DEFAULT_FONT_STACK, fontStack,
     langKey, resolveLang, sameLanguage, languageName, voiceScore, hasGoogleVoice, splitForSpeech
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

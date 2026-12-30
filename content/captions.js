@@ -17,6 +17,8 @@
   const WORD = { maxW: 110, maxMs: 6500, softW: 42, softGap: 400, hardGap: 1300, wordMs: 800, linger: 1200 };
   const CUE = { maxW: 170, maxMs: 9000, hardGap: 1000, linger: 300 };
   const MIN_SHOW_MS = 1200;
+  // Captions replaced sooner than this can't be read (or read aloud): they are joined with the next one.
+  const QUICK = { ms: 1000, gap: 500, maxW: 110 };
 
   function decodeEntities(s) {
     return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (m, e) => {
@@ -159,6 +161,20 @@
     return out.replace(/[​‎‏]/g, '').replace(/\s+/g, ' ').trim();
   }
 
+  /** Join captions that follow each other too fast, or that start together (two speakers). */
+  function joinQuickGroups(groups) {
+    for (let i = 0; i < groups.length - 1;) {
+      const g = groups[i];
+      const next = groups[i + 1];
+      const quick = next.start - g.start < QUICK.ms && next.start - g.end < QUICK.gap;
+      if (quick && weight(g.text) + weight(next.text) <= QUICK.maxW) {
+        g.text = joinUnits([{ text: g.text }, { text: next.text, sep: true }]);
+        g.end = Math.max(g.end, next.end);
+        groups.splice(i + 1, 1); // and look at the longer caption again
+      } else i++;
+    }
+  }
+
   function buildGroups(rawUnits, wordLevel) {
     const units = rawUnits
       .filter((u) => u && typeof u.text === 'string' && u.text.trim())
@@ -223,6 +239,8 @@
       }
     }
     cut(s, units.length - 1);
+
+    joinQuickGroups(groups);
 
     // Keep each group on screen a little longer (until the next one starts).
     const linger = wordLevel ? WORD.linger : CUE.linger;

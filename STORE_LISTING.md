@@ -27,7 +27,7 @@ Upload: `dist/live-translate-for-youtube-<version>.zip` (build it with `node too
 > • Voice-over (optional): hear the translation read aloud while the video plays more quietly underneath
 > • Offline neural voices (optional): 190 natural-sounding voices in about 50 languages, generated on your own computer. Some voices have hundreds of speakers to choose from
 > • Voices for about 70 languages: built-in, neural, or Google's online voice where nothing else exists
-> • Adjustable: text size, position, voice speed, maximum speed for long lines, and how much to lower the original audio
+> • Adjustable: text size, font, position, voice speed, maximum speed for long lines, and how much to lower the original audio
 > • Keyboard shortcut: Alt+T turns translation on or off
 > • Live streams: translates the on-screen captions as they appear
 > • NEW, experimental: Hard-coded subtitles. Reads subtitles that are part of the picture (Chinese, Japanese, English, Korean, Latin-alphabet languages, Russian, Arabic, Thai and more) and translates them. Runs on your computer, offline
@@ -65,7 +65,7 @@ subtitle styles, with an illustrated video frame so no one else's video appears.
 
 | Permission | Justification |
 | --- | --- |
-| `storage` | Saves the user's settings (language, subtitle size and position, voice choices). |
+| `storage` | Saves the user's settings (language, subtitle size, font and position, voice choices). |
 | `tts` | Reads translated captions aloud with the browser's built-in voices when the user turns on voice-over. |
 | `offscreen` | Runs the optional offline engines in workers: the neural voice engine (and plays its audio; a service worker cannot play audio), speech recognition for Listen mode, and the subtitle reader for hard-coded subtitles. |
 | Host `translate.googleapis.com`, `clients5.google.com` | Sends caption text to Google Translate and receives the translation (core function). With voice-over on, also reads translated text aloud with Google's online voice for languages that have no other voice. |

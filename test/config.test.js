@@ -67,3 +67,20 @@ test('language list is unique and named', () => {
   assert.equal(languageName('en-US'), 'English');
   assert.equal(DEFAULTS.display, 'dual');
 });
+
+test('fontStack picks fonts for the language and keeps the default when unset', () => {
+  const { fontStack, SUBTITLE_FONTS } = globalThis.YTLT;
+  assert.equal(DEFAULTS.font, '');
+  assert.equal(fontStack('', 'en'), '');
+  assert.equal(fontStack('nonsense', 'en'), '');
+  assert.equal(fontStack('constructor', 'en'), '');
+  assert.match(fontStack('serif', 'zh-Hant'), /PMingLiU.*serif$/);
+  assert.match(fontStack('serif', 'zh-Hans'), /SimSun/);
+  assert.doesNotMatch(fontStack('serif', 'zh-Hans'), /PMingLiU/);
+  assert.doesNotMatch(fontStack('serif', 'en'), /SimSun|Mincho/);
+  for (const [key] of SUBTITLE_FONTS.slice(1)) {
+    for (const lang of ['en', 'ja', 'ko', '', 'any', 'generic']) {
+      assert.match(fontStack(key, lang), /^("[^"]+", )+[a-z-]+(, [a-z-]+)?$/, `${key} ${lang}`);
+    }
+  }
+});

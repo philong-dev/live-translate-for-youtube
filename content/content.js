@@ -18,7 +18,7 @@
   if (window.__ytltContent) return;
   window.__ytltContent = true;
 
-  const { DEFAULTS, resolveLang, sameLanguage, langKey, whisperLang } = globalThis.YTLT;
+  const { DEFAULTS, resolveLang, sameLanguage, langKey, whisperLang, fontStack } = globalThis.YTLT;
   const Captions = globalThis.YTLTCaptions;
   const Listen = globalThis.YTLTListen;
   const Audio16 = globalThis.YTLTAudio;
@@ -30,6 +30,7 @@
   const LOOKAHEAD_MS = 10 * 60 * 1000; // translate up to 10 minutes ahead
   const MAX_PARALLEL = 2;
   const CC_ATTEMPT_MS = 15000;
+  const MAX_BEHIND_MS = 20000; // the voice may run this far behind before it skips lines
 
   const browserLang = () => resolveLang(navigator.language) || 'en';
 
@@ -81,7 +82,7 @@
   };
 
   // Voice-over
-  const voice = { id: 0, ends: {}, lines: new Map(), spokenIdx: -1, pending: new Set(), ducked: false, saved: 1, duckedTo: -1,
+  const voice = { id: 0, ends: {}, lines: new Map(), spokenIdx: -1, pending: new Map(), ducked: false, saved: 1, duckedTo: -1,
     releaseTimer: 0, safetyTimer: 0, missing: false, fallback: '' };
 
   // ---------------------------------------------------------------------------
@@ -790,6 +791,17 @@
     const px = Math.max(12, Math.min(54, h * 0.043)) * (Number(settings.fontScale) || 1);
     overlay.style.setProperty('--ytlt-font', px.toFixed(1) + 'px');
     overlay.style.setProperty('--ytlt-bottom', (Number(settings.position) || 0) + '%');
+    if (!rows) return;
+    // The original and the translation can be in different scripts, so each gets its own fonts.
+    setFont(rows.orig.row, mode === 'track' && track ? track.lang : mode === 'listen' ? settings.listenLang : '');
+    setFont(rows.trans.row, settings.targetLang);
+  }
+
+  function setFont(row, lang) {
+    const stack = fontStack(settings.font, lang);
+    if (row.dataset.font === stack) return;
+    row.dataset.font = stack;
+    row.style.fontFamily = stack;
   }
 
   function isAdShowing() {
@@ -892,7 +904,7 @@
     if (!settings.voice || !settings.enabled || mode !== 'track' || !track || !video ||
         video.paused || isAdShowing() || captionsState() === false) return;
     const idx = shownIdx;
-    if (idx < 0 || voice.spokenIdx === idx) return;
+    if (idx < 0 || idx <= voice.spokenIdx) return; // also not again when an overlapping caption ends
     if (!track.trans[idx]) return;
     voice.spokenIdx = idx;
     speakLine(idx);
@@ -917,16 +929,22 @@
     // Still reading earlier lines: this one waits, so read it faster to catch up.
     remaining *= 0.75 ** Math.min(3, voice.pending.size);
     const base = Number(settings.voiceRate) || 1;
-    const maxRate = Math.max(base, Number(settings.voiceMaxRate) || 1.4);
+    // The maximum is for normal playback: on a sped-up video the voice may speed up as much.
+    const speed = Math.max(1, (video && video.playbackRate) || 1);
+    // Above 2x, Chrome's own voices can stay silent.
+    const userMax = Math.max(base, Number(settings.voiceMaxRate) || 1.4);
+    const maxRate = Math.max(userMax, Math.min(2, userMax * speed));
     const rate = Math.min(maxRate, Math.max(base, natural / Math.max(remaining, 700)));
-    // Lines queue behind the one being read (so none is lost), up to 3; further behind than that,
-    // cut in so the voice doesn't drift too far from the video.
-    const enqueue = voice.pending.size > 0 && voice.pending.size <= 3;
+    // Lines queue behind the one being read, so none is lost. Only when the voice is very far behind
+    // does it cut in, so it doesn't drift away from the video for good.
+    let behind = 0;
+    for (const ms of voice.pending.values()) behind += ms;
+    const enqueue = voice.pending.size > 0 && behind <= MAX_BEHIND_MS;
     if (!enqueue) { voice.pending.clear(); voice.busyUntil = 0; }
     const id = ++voice.id;
     if (line) voice.lines.set(id, line);
     if (voice.lines.size > 20) voice.lines.delete(voice.lines.keys().next().value);
-    voice.pending.add(id);
+    voice.pending.set(id, natural / rate);
     duck();
     clearTimeout(voice.safetyTimer);
     voice.busyUntil = Math.max(Date.now(), voice.busyUntil || 0) + (natural / rate) * 1.5;
@@ -994,7 +1012,11 @@
     shownUntil = 0;
     if (ocr.tracker) ocr.tracker.reset();
   };
-  const onPause = () => { stopVoice(false); voice.spokenIdx = -1; };
+  const onPause = () => {
+    if (video && video.ended) return; // the video is over: let the voice finish its last lines
+    stopVoice(false);
+    voice.spokenIdx = -1;
+  };
   const onPlay = () => { voice.spokenIdx = -1; speakCurrent(); };
 
   function bindVideo() {
